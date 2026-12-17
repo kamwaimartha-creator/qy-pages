@@ -40,7 +40,7 @@ $('#loginForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const btn=e.target.querySelector('button[type=submit]');
   $('#loginError').textContent='登入中…'; if(btn)btn.disabled=true;
-  try{ me=await supabaseLogin($('#loginUser').value,$('#loginPass').value); enterApp(); }
+  try{ me=await supabaseLogin($('#loginUser').value,$('#loginPass').value); $('#loginError').textContent='登入成功，載入系統中…'; enterApp(); }
   catch(err){ const m=/invalid login credentials/i.test(err.message)?'電郵或密碼不正確，或帳號未在 Supabase 建立／未確認':err.message;
     $('#loginError').textContent=m; }
   finally{ if(btn)btn.disabled=false; }
