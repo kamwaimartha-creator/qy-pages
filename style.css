@@ -55,7 +55,7 @@ details.company{background:#fff;border:1px solid #dde5ec;border-radius:12px;marg
 details.company>summary{cursor:pointer;padding:13px 2px;font-weight:600;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 details.company>summary .spacer{flex:1}
 .alloc-row{display:grid;grid-template-columns:auto 1fr 150px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #eef2f6}
-.footer-bar{position:sticky;bottom:0;background:#fff;border-top:1px solid #dde5ec;padding:12px 4px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.footer-bar{position:static;background:#fff;border-top:1px solid #dde5ec;padding:12px 4px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .total-big{font-size:20px;font-weight:700}
 @media(max-width:640px){.alloc-row{grid-template-columns:auto 1fr 110px}th,td{padding:7px 6px;font-size:14px}}
 
