@@ -6,7 +6,7 @@ const CN = {一:1,二:2,兩:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,�
 const N = '(?:\\d+(?:\\.\\d+)?|[一二兩两三四五六七八九十])';
 const num = s => s == null ? null : (CN[s] !== undefined ? CN[s] : Number(s));
 const LABELS = {agency:'組團社',itinerary:'篩選行程',pickup:'接團地',endPlace:'完團地',
- departureDate:'出發日期',returnDate:'返程日期',routePeople:'線路人數',routePrice:'線路單價',
+ departureDate:'出發日期',returnDate:'返程日期',remarks:'行程備註',routePeople:'線路人數',routePrice:'線路單價',
  simMethod:'流量卡收費方式',sim1Qty:'一日流量卡數量',sim1Price:'一日流量卡單價',
  sim2Qty:'兩日流量卡數量',sim2Price:'兩日流量卡單價',simMultiQty:'多日流量卡數量',
  simMultiPrice:'多日流量卡單價',adapterQty:'轉換插數量',insuranceMethod:'保險收費方式',
@@ -31,6 +31,11 @@ function parse(raw, agencies) {
       confirm.push(`${LABELS[f]||f}出現兩個不同值（${F[f]}／${v}），已保留第一個`); return; }
     if (F[f] === undefined) { F[f] = v; filled.push(`${LABELS[f]||f}：${v}`); } };
   const clauses = t.split(/[，。；;、\n]+/).map(s => s.trim()).filter(Boolean);
+  const addRemark = txt => { txt = String(txt||'').trim(); if (!txt) return;
+    if (F.remarks && F.remarks.includes(txt)) return;
+    F.remarks = F.remarks ? F.remarks + '；' + txt : txt;
+    const i = filled.findIndex(x => x.startsWith('行程備註：'));
+    if (i >= 0) filled[i] = '行程備註：' + F.remarks; else filled.push('行程備註：' + F.remarks); };
   const segAfter = (re, len) => { const m = t.match(re); return m ? t.slice(m.index, m.index + (len||60)) : ''; };
 
   /* ---- 組團社 ---- */
@@ -58,6 +63,15 @@ function parse(raw, agencies) {
   m = t.match(new RegExp('(?:完[團团]地|散[團团]地?[點点]|[結结]束地|完[團团](?=\\s*[:：])|散[團团](?=\\s*[:：]))\\s*[:：是為为]?\\s*' + PLACE));
   if (!m) m = t.match(new RegExp(PLACE + '\\s*(?:完[團团]|散[團团]|散(?=[，,、\\s]|$))'));
   if (m) set('endPlace', normPlace(m[1]));
+  m = t.match(new RegExp(PLACE + '\\s*往返'));
+  if (m) { set('pickup', normPlace(m[1])); set('endPlace', normPlace(m[1])); }
+  if (F.pickup === undefined) {
+    for (const dm of t.matchAll(new RegExp(PLACE + '\\s*出[發发]', 'g'))) {
+      const after = t.slice(dm.index + dm[0].length, dm.index + dm[0].length + 14);
+      if (/[結结]算/.test(after) || /^\\s*[Kk]?\\d/.test(after)) continue; // 結算價備註，不是接團地
+      set('pickup', normPlace(dm[1])); break; } }
+  m = t.match(/(?:集合地?[點点]|上[車车]地?[點点])\s*[:：是為为]?\s*([^，。；;\n]{2,30})/);
+  if (m) addRemark('集合點：' + m[1].trim());
 
   /* ---- 日期（按前文關鍵字歸類） ---- */
   const iso = (y, mo, d) => { const dt = new Date(Date.UTC(y, mo - 1, d));
@@ -127,6 +141,8 @@ function parse(raw, agencies) {
   for (const x of t.matchAll(/(?:身份[證证]|證件|证件|護照|护照)(?:號碼|号码|號|号)?\s*[:：]?\s*([A-Za-z0-9]{6,18})/g))
     if (!ids.some(y => Math.abs(y.index - x.index) < 30) && !phones.some(y => y.v === x[1]))
       ids.push({ v: x[1], index: x.index });
+  for (const x of t.matchAll(/(?<![A-Za-z0-9])([A-Z]{1,2}\d{7,9})(?![0-9])/g))
+    if (!ids.some(y => y.v === x[1])) ids.push({ v: x[1], index: x.index });
   ids.sort((a,b) => a.index - b.index);
   const nameHits = [...t.matchAll(/(?:(?:姓名|名字)\s*[:：]?|(?:客人|遊客|游客|旅客)\s*[:：])\s*([一-鿿]{2,4}(?:·[一-鿿]{1,3})?)/g)]
     .filter(x => !/資料|资料|人數|人数|電話|电话|手機|手机|身份|香港|澳[門门]|一天|一日|出[發发]|行程/.test(x[1]))
@@ -151,14 +167,35 @@ function parse(raw, agencies) {
     const le = t.indexOf('\n', idx); const seg = t.slice(ls, le < 0 ? t.length : le);
     const g = mkGuest(seg, ls);
     const nm = seg.match(/^[\s\d.、)）]*([一-鿿]{2,4})\s*(?:[男女]\s*)?(?=[\s，,、:：/]|1[3-9]\d{9}|\d{17})/);
-    if (nm && !/組團|组团|出[發发]|流量|保險|保险|合同|酒店|迪士尼|海洋|飛車|飞车|夜遊|夜游|蠟像|蜡像|公[賬帐账]|代收|[離离][團团]|接[團团]|完[團团]|行程|線路|线路|團費|团费|姓名|客人/.test(nm[1]))
+    if (nm && !/組團|组团|出[發发]|流量|保險|保险|合同|酒店|迪士尼|海洋|飛車|飞车|夜遊|夜游|蠟像|蜡像|公[賬帐账]|代收|[離离][團团]|接[團团]|完[團团]|行程|線路|线路|團費|团费|姓名|客人|聯絡|联络|聯繫|联系|電話|电话/.test(nm[1]))
       g.name = nm[1];
     return g; };
-  if (nameHits.length) {
+  const contactPhones = new Set();
+  for (const x of t.matchAll(/(?:聯絡人|联络人|聯繫人|联系人|聯絡電話|联系电话|聯繫電話|联系方式)\s*[:：]?\s*(1[3-9]\d{9})/g))
+    contactPhones.add(x[1]);
+  const lines = t.split('\n');
+  const structured = [];
+  lines.forEach((ln, li) => {
+    const gm = ln.match(/^\s*(?:\d+[.、)）]\s*)?([一-鿿]{2,4})\s*([男女])?\s*((?:19|20)\d{2})[.\-/年](\d{1,2})[.\-/月](\d{1,2})日?\s*([男女])?\s*$/);
+    if (!gm || /聯絡|联系|出[發发]|參團|参团|集合|流量|保險|保险|合同|團費|团费/.test(gm[1])) return;
+    const g = { name: gm[1], birth: iso(+gm[3], +gm[4], +gm[5]) };
+    if (gm[2] || gm[6]) g.gender = gm[2] || gm[6];
+    for (const lj of [li - 1, li + 1]) {
+      const idm = (lines[lj] || '').match(/^\s*([A-Za-z]{1,2}\d{6,10}|\d{17}[\dXx])\s*$/);
+      if (idm && !structured.some(x => x.idInfo === idm[1].toUpperCase())) { g.idInfo = idm[1].toUpperCase(); break; } }
+    if (!g.idInfo) { const id = ids.find(x => Math.abs(x.index - t.indexOf(ln)) < ln.length + 2
+      && !structured.some(y => y.idInfo === x.v)); if (id) g.idInfo = id.v; }
+    structured.push(g); });
+  if (structured.length) {
+    guests.push(...structured);
+    for (const cp of contactPhones) {
+      const g = guests.find(x => !x.phone); if (g) g.phone = cp; }
+  } else if (nameHits.length) {
     nameHits.forEach((nh, i) => {
       const end = i + 1 < nameHits.length ? nameHits[i+1].index : t.length;
       const g = mkGuest(t.slice(nh.index, end), nh.index); g.name = nh.v; guests.push(g); });
     for (const a of [...phones, ...ids].sort((x,y)=>x.index-y.index)) {
+      if (contactPhones.has(a.v)) { const g = guests.find(x => !x.phone); if (g) g.phone = a.v; continue; }
       if (guests.some(g => g.phone === a.v || g.idInfo === a.v)) continue;
       const g = lineGuest(a.index);
       if ((g.name || g.phone || g.idInfo) && !guests.some(x => x.phone && x.phone === g.phone)) guests.push(g); }
@@ -168,6 +205,7 @@ function parse(raw, agencies) {
       .sort((a,b)=>a.index-b.index);
     const seen = new Set();
     for (const a of anchors) {
+      if (contactPhones.has(a.v)) continue;
       if ([...seen].some(i => Math.abs(i - a.index) < 60)) continue; seen.add(a.index);
       const g = lineGuest(a.index);
       if (g.name || g.phone || g.idInfo) guests.push(g); }
@@ -186,7 +224,8 @@ function parse(raw, agencies) {
     else if ((mm = seg.match(new RegExp('[x×*]\\s*(' + N + ')\\s*(?:[張张位個个份人]|$)')))) qty = num(mm[1]);
     else if ((mm = seg.match(new RegExp('(' + N + ')\\s*[張张位個个份]')))) qty = num(mm[1]);
     const cands = [];
-    for (const re of [/(?:單價|单价|每[張张位個个份人])\s*[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)/,
+    for (const re of [/(\d+(?:\.\d+)?)\s*\/\s*[張张位個个份人](?![\d])/,
+                      /(?:單價|单价|每[張张位個个份人])\s*[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)/,
                       /[¥￥]\s*(\d+(?:\.\d+)?)/, /(\d+(?:\.\d+)?)\s*元/,
                       /[/／]\s*(?:[張张位個个份人])\s*(\d+(?:\.\d+)?)/]) {
       const cm = seg.match(re); if (cm) cands.push([cm.index, +cm[1]]); }
@@ -204,6 +243,11 @@ function parse(raw, agencies) {
   /* ---- 線路人數／單價 ---- */
   m = t.match(new RegExp('(?:線路|线路|團費|团费)(?:人數|人数)?\\s*[:：]?\\s*(' + N + ')\\s*(?:人|位)?\\s*[x×*]\\s*[¥￥]?\\s*(\\d+(?:\\.\\d+)?)'));
   if (m) { set('routePeople', num(m[1])); set('routePrice', +m[2]); }
+  m = t.match(/(\d+(?:\.\d+)?)\s*\/\s*[位人]\s*[x×*]\s*(\d+(?:\.\d+)?)/)
+    || t.match(/(\d+(?:\.\d+)?)\s*[位人]\s*[x×*]\s*(\d+(?:\.\d+)?)\s*\/\s*[位人]/);
+  if (m && /團費|团费|線路|线路/.test(t.slice(Math.max(0, m.index - 12), m.index + m[0].length))) {
+    const perFirst = /\//.test(m[0].split(/[x×*]/)[0]);
+    set('routePrice', +(perFirst ? m[1] : m[2])); set('routePeople', +(perFirst ? m[2] : m[1])); }
   m = t.match(/(?:線路人數|线路人数|參團人數|参团人数)\s*[:：]?\s*(\d+(?:\.\d+)?)/);
   if (m) set('routePeople', +m[1]);
   m = t.match(/(?:線路單價|线路单价|團費單價|团费单价)\s*[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)/);
@@ -219,6 +263,10 @@ function parse(raw, agencies) {
   if (m && F.routePrice === undefined) {
     if (F.routePeople && +m[1] % F.routePeople === 0) set('routePrice', +m[1] / F.routePeople);
     else confirm.push(`線路費用總額 ¥${m[1]} 未能拆分人數×單價`); }
+
+  const settleNotes = clauses.filter(c => /[結结]算/.test(c) && /\d/.test(c));
+  if (settleNotes.length) { settleNotes.forEach(c => addRemark(c));
+    confirm.push('結算價備註已放入行程備註，未用作線路單價，請確認'); }
 
   /* ---- 流量卡 + 轉換插 ---- */
   const SIM = [['sim1', /(?:一[日天]|1[日天])\s*(?:流量卡|電話卡|电话卡|上網卡|上网卡|流量)/],
@@ -236,6 +284,15 @@ function parse(raw, agencies) {
     if (qp.qty === null && !bq) confirm.push((LABELS[prefix+'Qty']) + '未註明數量');
   }
   methodIn(/流量卡|電話卡|电话卡|上網卡|上网卡/, 'simMethod');
+  if (F.sim1Qty === undefined && F.sim2Qty === undefined && F.simMultiQty === undefined) {
+    const gm = t.match(/(?:流量卡|電話卡|电话卡|上網卡|上网卡)\s*[x×*]?\s*(\d+)\s*[張张]/)
+      || t.match(/(\d+)\s*[張张]\s*(?:流量卡|電話卡|电话卡|上網卡|上网卡)/);
+    if (gm) {
+      if (F.itinerary === '香港一天遊') set('sim1Qty', +gm[1]);
+      else confirm.push('流量卡 ' + gm[1] + ' 張未註明一日／兩日／多日，請確認'); } }
+  if (F.sim1Qty !== undefined && F.sim1Price === undefined) {
+    const pm = t.match(/(?:流量卡|電話卡|电话卡|上網卡|上网卡)\s*[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)\s*(?:元|\/|$|，|,|。|；|;)/m);
+    if (pm && !/^[張张日天]/.test(t.slice(pm.index + pm[0].length))) set('sim1Price', +pm[1]); }
   m = t.match(/(?:轉換插|转换插|轉換頭|转换头|插頭|插头)/);
   if (m) { const seg = t.slice(Math.max(0, m.index - 8), m.index + 30).split(/[，。；;\n]/).join(' ');
     const qp = qtyPriceIn(seg.slice(seg.indexOf(m[0])));
@@ -244,16 +301,28 @@ function parse(raw, agencies) {
     if (q !== null) set('adapterQty', q); else confirm.push('轉換插未註明數量'); }
 
   /* ---- 保險及合同 ---- */
+  let x;
+  if ((x = t.match(/(?:保險|保险)\s*[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)\s*\/\s*[人位]/))) set('insurancePrice', +x[1]);
   const insSeg = segAfter(/保險|保险/, 50).split(/[，。；;\n]/)[0];
-  if (insSeg) { let x;
-    if ((x = insSeg.match(new RegExp('(' + N + ')\\s*(?:人|位)')))) set('insurancePeople', num(x[1]));
+  if (insSeg) {
+    if ((x = insSeg.match(new RegExp('(' + N + ')\\s*(?:人|位)(?!\\s*\\/)')))) set('insurancePeople', num(x[1]));
     if ((x = insSeg.match(new RegExp('(' + N + ')\\s*天')))) set('insuranceDays', num(x[1]));
-    const qp = qtyPriceIn(insSeg); if (qp.price !== null) set('insurancePrice', qp.price); }
+    if (F.insurancePrice === undefined) { const qp = qtyPriceIn(insSeg);
+      if (qp.price !== null) set('insurancePrice', qp.price); } }
+  if (F.insurancePrice !== undefined) {
+    if (F.insurancePeople === undefined && guests.length) set('insurancePeople', guests.length);
+    if (F.insuranceDays === undefined && F.itinerary === '香港一天遊') set('insuranceDays', 1); }
   methodIn(/保險|保险/, 'insuranceMethod');
-  const conSeg = segAfter(/合同/, 40).split(/[，。；;\n]/)[0];
-  if (conSeg) { let x;
-    if ((x = conSeg.match(new RegExp('(' + N + ')\\s*份')))) set('contractCopies', num(x[1]));
-    const qp = qtyPriceIn(conSeg); if (qp.price !== null) set('contractPrice', qp.price); }
+  if ((x = t.match(/合同\s*[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)\s*\/\s*份/))) set('contractPrice', +x[1]);
+  if ((x = t.match(/合同(?:單價|单价)\s*[:：]?\s*[¥￥]?\s*(\d+(?:\.\d+)?)/))) set('contractPrice', +x[1]);
+  for (const cm of t.matchAll(/合同/g)) {
+    const seg = t.slice(cm.index, cm.index + 40).split(/[，。；;\n]/)[0];
+    if (/團費|团费/.test(seg)) continue; // 簽合同團費…是線路費，不是合同費
+    if ((x = seg.match(new RegExp('(' + N + ')\\s*份(?!\\s*\\/)')))) set('contractCopies', num(x[1]));
+    if (F.contractPrice === undefined) { const qp = qtyPriceIn(seg);
+      if (qp.price !== null) set('contractPrice', qp.price); } }
+  if (F.contractPrice !== undefined && F.contractCopies === undefined)
+    confirm.push('合同單價 ' + F.contractPrice + '，份數未註明，請確認');
   methodIn(/合同/, 'contractMethod');
 
   /* ---- 其他金額 ---- */
@@ -324,8 +393,9 @@ function parse(raw, agencies) {
   if (F.simMethod === '贈送') giftPrices.push('sim1Price','sim2Price','simMultiPrice');
   if (F.insuranceMethod === '贈送') giftPrices.push('insurancePrice');
   if (F.contractMethod === '贈送') giftPrices.push('contractPrice');
-  for (const f of giftPrices) if (F[f] !== undefined) { delete F[f];
-    const i = filled.findIndex(x => x.startsWith((LABELS[f]||f) + '：')); if (i >= 0) filled.splice(i, 1); }
+  for (const f of giftPrices) if (F[f] !== undefined) { const v = F[f]; delete F[f];
+    const i = filled.findIndex(x => x.startsWith((LABELS[f]||f) + '：')); if (i >= 0) filled.splice(i, 1);
+    filled.push((LABELS[f]||f) + '：' + v + '（贈送，表單填 ¥0）'); }
   if (!filled.length && !confirm.length) confirm.push('未能識別任何項目，請檢查文字');
   return { fields: F, guests, filled, confirm };
 }
