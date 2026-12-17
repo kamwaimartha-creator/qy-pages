@@ -83,21 +83,34 @@ function parse(raw, agencies) {
     return (now - cand) / 86400000 > 60 ? thisYear + 1 : thisYear; };
   const dates = []; // {iso, index, end}
   const dateRes = [
-    /(?<!\d)(20\d{2})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/g,
-    /(?<!\d)(20\d{2})年(\d{1,2})月(\d{1,2})日?/g,
+    /(?<!\d)(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/g,
+    /(?<!\d)(20\d{2})年(\d{1,2})月(\d{1,2})[日号號]?/g,
     /(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)/g,
-    /(?<!\d)(\d{1,2})月(\d{1,2})日/g];
+    /(?<!\d)(\d{1,2})月(\d{1,2})[日号號]/g,
+    /(?<![\d/.])(1[0-2]|0?[1-9])[/.](\d{1,2})(?![\d/.])/g];
   for (let ri = 0; ri < dateRes.length; ri++)
     for (const dm of t.matchAll(dateRes[ri])) {
+      if (ri === 4 && (+dm[1] > 12 || +dm[2] > 31)) continue;
       const v = ri < 3 ? iso(+dm[1], +dm[2], +dm[3])
                        : iso(yearFor(+dm[1], +dm[2]), +dm[1], +dm[2]);
       if (v && !dates.some(x => dm.index < x.end && x.index < dm.index + dm[0].length))
         dates.push({ iso: v, index: dm.index, end: dm.index + dm[0].length });
     }
   dates.sort((a, b) => a.index - b.index);
+  // 只寫日子（21号退房）：月份承接上一個日期，日子細過上一個即下個月
+  if (dates.length) for (const dm of t.matchAll(/(?<!\d)(\d{1,2})[号號](?!\d)/g)) {
+    if (dates.some(x => dm.index < x.end && x.index < dm.index + dm[0].length)) continue;
+    const prev = [...dates].filter(x => x.end <= dm.index).pop();
+    if (!prev) continue;
+    let [y, mo, pd] = prev.iso.split('-').map(Number);
+    if (+dm[1] < pd) { mo++; if (mo > 12) { mo = 1; y++; } }
+    const v = iso(y, mo, +dm[1]);
+    if (v) dates.push({ iso: v, index: dm.index, end: dm.index + dm[0].length });
+  }
+  dates.sort((a, b) => a.index - b.index);
   // 日期範圍尾：12月20日-22日 / 2026/12/20-22（只寫日）
   const rangeTail = i => { const rest = t.slice(dates[i].end, dates[i].end + 12);
-    const rm = rest.match(/^\s*[-~～至到]\s*(?:(\d{1,2})月)?(\d{1,2})日(?!\d)/);
+    const rm = rest.match(/^\s*[-~～至到]\s*(?:(\d{1,2})月)?(\d{1,2})[日号號](?!\d)/);
     if (!rm) return null;
     const [y, mo] = dates[i].iso.split('-').map(Number);
     return iso(y, rm[1] ? +rm[1] : mo, +rm[2]); };
@@ -109,7 +122,7 @@ function parse(raw, agencies) {
     const before = ctxOf(i), after = t.slice(dates[i].end, dates[i].end + 6), tail = rangeTail(i);
     const KINDS = [['birth',/出生|生日/g],['checkin',/入住|check\s*in/gi],
       ['checkout',/退房|check\s*out/gi],['return',/返程|回程|返回/g],
-      ['departure',/出[發发]|行程日期|參[團团]|参[團团]|日期/g]];
+      ['departure',/出[發发團团]|行程日期|參[團团]|参[團团]|集合|接[團团]|日期/g]];
     let kind = null, best = 1e9;
     for (const [k, re] of KINDS) {
       for (const km of before.matchAll(re)) { const d = before.length - km.index - km[0].length;
@@ -147,7 +160,7 @@ function parse(raw, agencies) {
   const nameHits = [...t.matchAll(/(?:(?:姓名|名字)\s*[:：]?|(?:客人|遊客|游客|旅客)\s*[:：])\s*([一-鿿]{2,4}(?:·[一-鿿]{1,3})?)/g)]
     .filter(x => !/資料|资料|人數|人数|電話|电话|手機|手机|身份|香港|澳[門门]|一天|一日|出[發发]|行程/.test(x[1]))
     .map(x => ({ v: x[1], index: x.index }));
-  const birthIn = s => { const b = s.match(/(?:出生|生日)(?:日期|年月日)?\s*[:：]?\s*(20\d{2}|19\d{2})[-/年]?(\d{1,2})[-/月]?(\d{1,2})日?/);
+  const birthIn = s => { const b = s.match(/(?:出生|生日)(?:日期|年月日)?\s*[:：]?\s*(20\d{2}|19\d{2})[-/.年]?(\d{1,2})[-/.月]?(\d{1,2})[日号號]?/);
     return b ? iso(+b[1], +b[2], +b[3]) : null; };
   const guests = [];
   const mkGuest = (seg, base) => {
