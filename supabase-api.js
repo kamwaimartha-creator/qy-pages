@@ -14,11 +14,11 @@ const _todayHKT = () => _nowHKT().slice(0,10);
 function _parseDate(s){
   if(!s) return '';
   s = String(s).trim(); if(!s) return '';
-  let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/) || s.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日?$/)
+  let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/) || s.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日?$/)
        || s.match(/^(\d{4})(\d{2})(\d{2})$/);
   let y,mo,d;
   if(m){ y=+m[1]; mo=+m[2]; d=+m[3]; }
-  else { m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/); if(!m) return null; d=+m[1]; mo=+m[2]; y=+m[3]; }
+  else { m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/); if(!m) return null; d=+m[1]; mo=+m[2]; y=+m[3]; }
   const dt = new Date(Date.UTC(y,mo-1,d));
   if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d) return null;
   return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
@@ -43,18 +43,22 @@ async function _authFetch(path, opts = {}){
   if(!r.ok) throw new Error(data.error_description || data.msg || data.message || ('錯誤 ' + r.status));
   return data;
 }
+let _refreshPromise=null;
 async function _refreshIfNeeded(){
   if(!_session) return false;
   if(_session.expires_at && _session.expires_at * 1000 > Date.now() + 60000) return true;
-  try {
+  if(_refreshPromise) return _refreshPromise;
+  _refreshPromise=(async()=>{ try {
     const d = await _authFetch('/auth/v1/token?grant_type=refresh_token',
       { method:'POST', body: JSON.stringify({ refresh_token: _session.refresh_token }) });
     _saveSession({ access_token:d.access_token, refresh_token:d.refresh_token,
       expires_at:d.expires_at, email:d.user?.email || _session.email });
     return true;
-  } catch { _saveSession(null); return false; }
+  } catch { _saveSession(null); return false; } finally { _refreshPromise=null; } })();
+  return _refreshPromise;
 }
 async function supabaseLogin(email, password){
+  _saveSession(null);
   if(!QY_CONFIGURED) throw new Error('系統尚未設定 Supabase（config.js），請聯絡管理員');
   const d = await _authFetch('/auth/v1/token?grant_type=password',
     { method:'POST', body: JSON.stringify({ email: String(email||'').trim(), password }) });
@@ -68,7 +72,7 @@ async function supabaseLogout(){
 }
 async function supabaseChangePassword(newPassword){
   if(String(newPassword||'').length < 6) throw new Error('新密碼最少 6 位');
-  await _refreshIfNeeded();
+  if(!(await _refreshIfNeeded())) throw new Error('請先登入');
   await _authFetch('/auth/v1/user', { method:'PUT', body: JSON.stringify({ password: newPassword }) });
 }
 
@@ -176,6 +180,7 @@ function _normalizeRecordData(raw){
   if(d.simMethod==='贈送') for(const k of ['sim1','sim2','simMulti']) d[k+'Price']=0;
   if(d.insuranceMethod==='贈送') d.insurancePrice=0;
   if(d.contractMethod==='贈送') d.contractPrice=0;
+  if(_num(d.publicReceived) < 0) throw new Error('公賬已收款不可為負數');
   d.agencyCollect = _round2(_num(d.agencyCollect));
   if(d.agencyCollect < 0) throw new Error('代收款不可為負數');
   d.agencyCollectMethod = METHODS[d.agencyCollectMethod] ? d.agencyCollectMethod : '';
@@ -323,7 +328,8 @@ async function _syncAgencyCollect(rec, settlements, batches){
       await _update('settlements', r.id, left<=0 ? {voided:true} : {amount:left});
       if(r.batch_id){
         const b = batches.find(x=>x.id===r.batch_id);
-        if(b) await _update('settlement_batches', b.id, { total:_round2(_num(b.total)-cut) });
+        if(b){ b.total=_round2(_num(b.total)-cut);
+          await _update('settlement_batches', b.id, { total:b.total }); }
       }
       remain = _round2(remain-cut);
     }
@@ -370,6 +376,12 @@ async function _listMutate(kind, b){
       {method:'PATCH',body:JSON.stringify({agency:name})});
     else await _rest(`/expenses?${kind==='suppliers'?'supplier':'category'}=eq.${encodeURIComponent(row.name)}`,
       {method:'PATCH',body:JSON.stringify(kind==='suppliers'?{supplier:name}:{category:name})});
+    if(kind!=='categories'){
+      await _rest(`/settlements?company=eq.${encodeURIComponent(row.name)}`,
+        {method:'PATCH',body:JSON.stringify({company:name})});
+      await _rest(`/manual_entries?counterparty=eq.${encodeURIComponent(row.name)}`,
+        {method:'PATCH',body:JSON.stringify({counterparty:name})});
+    }
     const exist = await _select(table, `select=id&name=eq.${encodeURIComponent(name)}`);
     if(exist.length && exist[0].id!==row.id) await _delete(table, row.id); // 合併
     else await _update(table, row.id, {name});
@@ -425,6 +437,11 @@ async function api(path, opts = {}){
         if(!prev.includes(orderNo)) prev.push(orderNo);
         orderNo = await _allocQY(d.departureDate || newDate);
       }
+      { const st=(await _loadAll()).settlements.filter(x=>x.target_type==='record'&&x.target_id===old.id&&!x.voided&&x.source!=='agency_collect'&&x.source!=='public');
+        const got=_round2(st.filter(x=>x.kind==='received').reduce((a,x)=>a+_num(x.amount),0));
+        const paidOut=_round2(st.filter(x=>x.kind==='paid').reduce((a,x)=>a+_num(x.amount),0));
+        if(receivable>=0&&got>receivable+0.005) throw new Error(`應收 ¥${receivable} 細過已登記收款 ¥${got}，請先在會計記錄調整已收記錄`);
+        if(receivable<0&&paidOut>-receivable+0.005) throw new Error(`應付 ¥${-receivable} 細過已登記付款 ¥${paidOut}，請先在會計記錄調整已付記錄`); }
       if(!d.proofFile){ d.proofFile=(old.data||{}).proofFile||''; d.proofName=(old.data||{}).proofName||''; }
       await _update('records', old.id, { order_no:orderNo, prev_order_nos:prev, agency,
         departure_date:d.departureDate||'', receivable,
@@ -447,8 +464,14 @@ async function api(path, opts = {}){
     return _recordView(row, fresh.settlements, _settlementSums(fresh.settlements));
   }
   if(seg[1]==='records' && seg[3]==='delete'){
+    const doomed=await _select('settlements',`select=*&target_type=eq.record&target_id=eq.${Number(seg[2])}&voided=eq.false`);
     await _rest(`/settlements?target_type=eq.record&target_id=eq.${Number(seg[2])}`,
       {method:'PATCH',body:JSON.stringify({voided:true})});
+    for(const bid of [...new Set(doomed.map(x=>x.batch_id).filter(Boolean))]){
+      const b=(await _select('settlement_batches',`select=*&id=eq.${bid}`))[0];
+      if(b&&!b.voided) await _update('settlement_batches',bid,
+        {total:Math.max(0,_round2(_num(b.total)-doomed.filter(x=>x.batch_id===bid).reduce((a,x)=>a+_num(x.amount),0)))});
+    }
     await _delete('records', Number(seg[2]));
     return {ok:true};
   }
@@ -488,6 +511,11 @@ async function api(path, opts = {}){
     if(body.id){
       const old = (await _select('expenses',`select=*&id=eq.${Number(body.id)}`))[0];
       if(!old) throw new Error('找不到支出');
+      { const st=(await _loadAll()).settlements.filter(x=>x.target_type==='expense'&&x.target_id===old.id&&!x.voided);
+        const paidAmt=_round2(st.filter(x=>x.kind==='paid').reduce((a,x)=>a+_num(x.amount),0));
+        const gotAmt=_round2(st.filter(x=>x.kind==='received').reduce((a,x)=>a+_num(x.amount),0));
+        if(total>=0&&paidAmt>total+0.005) throw new Error(`費用總數 ¥${total} 細過已登記付款 ¥${paidAmt}，請先在會計記錄調整已付記錄`);
+        if(total<0&&gotAmt>-total+0.005) throw new Error(`應收賬 ¥${-total} 細過已登記收款 ¥${gotAmt}，請先在會計記錄調整已收記錄`); }
       row = await _update('expenses', old.id, fields);
     } else {
       row = await _insert('expenses', { order_no: await _allocXO(), ...fields,
@@ -497,8 +525,14 @@ async function api(path, opts = {}){
     return _expenseView(row, _settlementSums(settlements));
   }
   if(seg[1]==='expenses' && seg[3]==='delete'){
+    const doomed=await _select('settlements',`select=*&target_type=eq.expense&target_id=eq.${Number(seg[2])}&voided=eq.false`);
     await _rest(`/settlements?target_type=eq.expense&target_id=eq.${Number(seg[2])}`,
       {method:'PATCH',body:JSON.stringify({voided:true})});
+    for(const bid of [...new Set(doomed.map(x=>x.batch_id).filter(Boolean))]){
+      const b=(await _select('settlement_batches',`select=*&id=eq.${bid}`))[0];
+      if(b&&!b.voided) await _update('settlement_batches',bid,
+        {total:Math.max(0,_round2(_num(b.total)-doomed.filter(x=>x.batch_id===bid).reduce((a,x)=>a+_num(x.amount),0)))});
+    }
     await _delete('expenses', Number(seg[2]));
     return {ok:true};
   }
@@ -541,7 +575,8 @@ async function api(path, opts = {}){
     const item = items.find(i=>i.type===body.targetType && i.id===Number(body.targetId));
     if(!item) throw new Error('該訂單已結清或不存在');
     const amount = _round2(_num(body.amount)); _validateAllocation(item, amount);
-    const methodCode = METHODS[body.method] ? body.method : 'A';
+    const methodCode = METHODS[body.method] ? body.method : null;
+    if(!methodCode) throw new Error('請選擇收付方式 A–E');
     const kind = item.direction==='receivable' ? 'received' : 'paid';
     const doc = await _allocDoc((kind==='received'?'R':'P')+methodCode);
     const proof = body.proof ? await _saveProof(body.proof) : {file:'',name:''};
@@ -562,18 +597,37 @@ async function api(path, opts = {}){
     if(body.action==='edit'){
       const amount = _round2(_num(body.amount));
       if(!(amount>0)) throw new Error('金額必須大於 0');
-      await _update('settlements', s.id, { amount,
-        method: METHODS[body.method] ? body.method : s.method,
+      const newMethod = METHODS[body.method] ? body.method : s.method;
+      const all=await _loadAll();
+      const target = s.target_type==='record'
+        ? all.records.find(x=>x.id===s.target_id) : all.expenses.find(x=>x.id===s.target_id);
+      if(target){
+        const totalAbs = Math.abs(_num(s.target_type==='record'?target.receivable:target.total_cny));
+        const others = _round2(all.settlements.filter(x=>x.id!==s.id&&!x.voided
+          &&x.target_type===s.target_type&&x.target_id===s.target_id&&x.kind===s.kind
+          &&x.source!=='agency_collect').reduce((a,x)=>a+_num(x.amount),0));
+        if(amount > totalAbs-others+0.005)
+          throw new Error(`金額 ¥${amount} 超過未結清餘額 ¥${_round2(totalAbs-others)}`);
+      }
+      const patch = { amount, method:newMethod,
         date: body.date ? (_parseDate(body.date)||s.date) : s.date,
-        note: String(body.note ?? s.note) });
-      return {ok:true};
+        note: String(body.note ?? s.note) };
+      if(newMethod!==s.method)
+        patch.doc_no = await _allocDoc((s.kind==='received'?'R':'P')+newMethod);
+      await _update('settlements', s.id, patch);
+      return {ok:true, docNo:patch.doc_no||s.doc_no};
     }
     throw new Error('未知操作');
   }
   if(pathname==='/api/bulk-settlement'){
     const methodCode = METHODS[body.method] ? body.method : null;
     if(!methodCode) throw new Error('請選擇收付方式 A–E');
-    const allocs = (body.allocations||[]).filter(a=>_num(a.amount)>0);
+    const allocMap=new Map();
+    for(const a of (body.allocations||[])){ if(!(_num(a.amount)>0)) continue;
+      const k=a.targetType+':'+Number(a.targetId);
+      allocMap.set(k,{targetType:a.targetType,targetId:Number(a.targetId),
+        amount:_round2((allocMap.get(k)?.amount||0)+_num(a.amount))}); }
+    const allocs=[...allocMap.values()];
     if(!allocs.length) throw new Error('沒有分配金額');
     const {records, expenses, settlements} = await _loadAll();
     const items = _outstandingItems(records, expenses, _settlementSums(settlements));
@@ -663,7 +717,7 @@ async function api(path, opts = {}){
     if(!(amount>0)) throw new Error('金額必須大於 0');
     const fields = { kind: body.kind==='expense'?'expense':'income', date,
       counterparty:String(body.counterparty||''), category:String(body.category||''),
-      amount, method: METHODS[body.method]?body.method:'A',
+      amount, method: METHODS[body.method]?body.method:(()=>{throw new Error('請選擇收付方式 A–E')})(),
       related_order:String(body.relatedOrder||''), note:String(body.note||'') };
     if(body.id) await _update('manual_entries', Number(body.id), fields);
     else await _insert('manual_entries', { ...fields, recorded_at:_nowHKT(), created_by:_who() });

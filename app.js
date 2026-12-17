@@ -2,15 +2,15 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0};
-const money=n=>'¥'+num(n).toLocaleString('zh-HK',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money=n=>(num(n)<0?'-¥':'¥')+Math.abs(num(n)).toLocaleString('zh-HK',{minimumFractionDigits:2,maximumFractionDigits:2});
 let me=null, page='overview', cache={};
 function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;setTimeout(()=>t.hidden=true,3200)}
 function parseDateInput(s){
   if(!s)return''; s=String(s).trim(); if(!s)return'';
-  let m=s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/)||s.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日?$/)||s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  let m=s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/)||s.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日?$/)||s.match(/^(\d{4})(\d{2})(\d{2})$/);
   let y,mo,d;
   if(m){y=+m[1];mo=+m[2];d=+m[3]}
-  else{m=s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);if(!m)return null;d=+m[1];mo=+m[2];y=+m[3]}
+  else{m=s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);if(!m)return null;d=+m[1];mo=+m[2];y=+m[3]}
   const dt=new Date(Date.UTC(y,mo-1,d));
   if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)return null;
   return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
@@ -33,7 +33,7 @@ async function fileToProof(input){
   const dataUrl=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f)});
   return {name:f.name,dataUrl};
 }
-const proofLink=(file,name)=>file?`<a href="#" onclick="openProof('${esc(file)}');return false">${esc(name||'查看證明')}</a>`:'';
+const proofLink=(file,name)=>file?`<a href="#" onclick="openProof(decodeURIComponent('${encodeURIComponent(file)}'));return false">${esc(name||'查看證明')}</a>`:'';
 
 // ---------- auth ----------
 $('#loginForm').addEventListener('submit',async e=>{
@@ -166,10 +166,12 @@ const qtyPrice=(label,prefix)=>`${F(label+'數量',prefix+'Qty','number','min="0
   <label>${label}費用<input data-fee="${prefix}" readonly></label>`;
 
 async function openRecordForm(id){
-  if(!cache.records){cache.records=await api('/api/records');cache.agencies=await api('/api/agencies')}
+  if(!cache.records)cache.records=await api('/api/records');
+  if(!cache.agencies)cache.agencies=await api('/api/agencies');
   const rec=id?cache.records.find(r=>r.id===id):null;
   const d=rec?JSON.parse(JSON.stringify(rec.data)):{guests:[{}],simMethod:'收客',insuranceMethod:'收客',contractMethod:'收客'};
   const agencies=(cache.agencies||[]).map(a=>a.name);
+  if(d.agency&&!agencies.includes(d.agency))agencies.push(d.agency);
   const park=(title,p)=>`${qtyPrice('車位',p+'Seat')}${qtyPrice('成人門票',p+'Adult')}${qtyPrice('小童門票',p+'Child')}${qtyPrice('老人門票',p+'Senior')}
     <label>${title}應收費用<input data-park-total="${p}" readonly></label>`;
   const stay=(side,p)=>`<div class="grid">
@@ -246,6 +248,7 @@ async function openRecordForm(id){
       <label>年齡（自動）<input readonly value="${ageOf(g.birth)}"></label>
       <label>手機號<input data-g="${i}" data-k="phone" value="${esc(g.phone||'')}"></label></div>
       ${d.guests.length>1?`<button type="button" data-del-guest="${i}" style="margin-top:8px">刪除這位客人</button>`:''}</div>`).join('');
+    $$('#guests [data-g]').forEach(el=>el.oninput=()=>{d.guests[+el.dataset.g][el.dataset.k]=el.value});
     $$('#guests [data-g]').forEach(el=>el.onchange=()=>{d.guests[+el.dataset.g][el.dataset.k]=el.value;if(el.dataset.k==='birth')drawGuests()});
     $$('#guests [data-del-guest]').forEach(b=>b.onclick=()=>{d.guests.splice(+b.dataset.delGuest,1);drawGuests()});
   }
@@ -411,7 +414,7 @@ async function deleteExpense(id,no){if(!confirm(`確定刪除支出 ${no}？訂�
 function openExpenseForm(id){
   const e=id?cache.expenses.find(x=>x.id===id):null;
   const selWithNew=(label,field,items,val)=>`<label>${label}<select id="${field}Sel"><option value="">（未選）</option>
-    ${items.map(i=>`<option ${i.name===val?'selected':''}>${esc(i.name)}</option>`).join('')}
+    ${(val&&!items.some(i=>i.name===val)?[{name:val},...items]:items).map(i=>`<option ${i.name===val?'selected':''}>${esc(i.name)}</option>`).join('')}
     <option value="__new">＋ 新增${label}…</option></select></label>
     <label id="${field}NewWrap" hidden>新${label}名稱<input id="${field}New"></label>`;
   openModal(`<h2>${e?'編輯支出':'新增支出'}</h2>
@@ -521,7 +524,7 @@ async function renderAccounting(main){
       <table><tr><th>訂單號</th><th>日期</th><th>說明</th><th>總額</th><th>已結</th><th>餘額</th><th></th></tr>
       ${c.orders.map(o=>`<tr><td><b>${esc(o.orderNo)}</b></td><td>${esc(o.date||'—')}</td><td>${esc(o.label||'')}</td>
         <td class="money">${money(o.total)}</td><td class="money">${money(o.settled)}</td><td class="money">${money(o.balance)}</td>
-        <td><button onclick="openSettle('${o.type}',${o.id})">登記${c.direction==='receivable'?'已收':'已付'}</button></td></tr>`).join('')}
+        <td style="white-space:nowrap"><button onclick="jumpToOrder('${o.type}',${o.id})">查看訂單</button> <button onclick="openSettle('${o.type}',${o.id})">登記${c.direction==='receivable'?'已收':'已付'}</button></td></tr>`).join('')}
       </table>
     </details>`).join(''):'<p class="muted">沒有未結清訂單。</p>'}
   </div>
@@ -544,7 +547,8 @@ async function renderAccounting(main){
   <h3>已收／已付記錄</h3>
   ${settlements.length?`<table><tr><th>單號</th><th>類型</th><th>訂單號</th><th>公司</th><th>方式</th><th>日期</th><th>金額</th><th>備註</th><th></th></tr>
   ${settlements.map(s=>`<tr style="${s.voided?'opacity:.45':''}"><td><b>${esc(s.docNo)}</b>${s.batchId?' <span class="badge">批次</span>':''}${s.source==='agency_collect'?' <span class="badge">代收</span>':''}</td>
-    <td>${s.source==='agency_collect'?'已收（代收）':(s.kind==='received'?'已收':'已付')}</td><td>${esc(s.orderNo)}</td><td>${esc(s.company)}</td>
+    <td>${s.source==='agency_collect'?'已收（代收）':(s.kind==='received'?'已收':'已付')}</td>
+    <td><a href="#" onclick="jumpToOrder('${s.targetType}',${s.targetId});return false">${esc(s.orderNo)}</a></td><td>${esc(s.company)}</td>
     <td>${s.method}. ${esc(METHODS[s.method]||'')}</td><td>${esc(s.date)}</td><td class="money">${money(s.amount)}</td>
     <td>${esc(s.note)} ${proofLink(s.proofFile,s.proofName)}${s.voided?'（已撤銷）':''}</td>
     <td style="white-space:nowrap">${(!s.voided&&!s.batchId&&s.source!=='public'&&s.source!=='agency_collect')
@@ -560,7 +564,10 @@ async function renderAccounting(main){
     <button onclick="deleteManual(${m.id})">刪除</button></td></tr>`).join('')}</table>`
     :'<p class="muted">暫無手動入賬。</p>'}`;
   cache.companiesShown=companies;
-  $('#acctSearch').oninput=e=>{acctFilter.q=e.target.value;renderAccounting(main)};
+  $('#acctSearch').oninput=e=>{acctFilter.q=e.target.value;
+    clearTimeout(window._acctSearchT);window._acctSearchT=setTimeout(async()=>{
+      await renderAccounting(main);const el=$('#acctSearch');
+      if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}},350)};
   $('#acctRange').onclick=()=>{
     const f=$('#acctFrom').value,t=$('#acctTo').value;
     acctFilter.from=f?(parseDateInput(f)||''):'';acctFilter.to=t?(parseDateInput(t)||''):'';
@@ -649,6 +656,13 @@ async function openAgencyCollect(initialDate){
     toast(`代收已登記，批次號 ${r.batchNo}，共 ${r.count} 張訂單，代收總數 ${money(r.total)}`);
     showPage('accounting');
   }catch(e){alert(e.message)}};
+}
+async function jumpToOrder(type,id){
+  try{
+    if(type==='record'){cache.records=await api('/api/records');cache.agencies=await api('/api/agencies');openRecordForm(id)}
+    else{const [expenses,suppliers,categories]=await Promise.all([api('/api/expenses'),api('/api/suppliers'),api('/api/categories')]);
+      cache.expenses=expenses;cache.suppliers=suppliers;cache.categories=categories;openExpenseForm(id)}
+  }catch(e){alert(e.message)}
 }
 const methodOptions=sel=>Object.entries(METHODS).map(([k,v])=>`<option value="${k}" ${sel===k?'selected':''}>${k}. ${v}</option>`).join('');
 function openSettle(type,id){
