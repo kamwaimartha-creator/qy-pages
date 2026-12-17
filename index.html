@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QY統計系統</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="loginView" class="login-wrap" hidden>
+  <form id="loginForm" class="login-card">
+    <h1>QY統計系統</h1>
+    <label>電郵（登入帳號）<input id="loginUser" type="email" autocomplete="username" required
+      placeholder="例如 kit@qy.local"></label>
+    <label>密碼<input id="loginPass" type="password" autocomplete="current-password" required></label>
+    <button class="primary big" type="submit">登入</button>
+    <p id="loginError" class="error"></p>
+    <p class="muted" style="margin:0">帳號由管理員在 Supabase 建立，同事共用同一份資料。</p>
+  </form>
+</div>
+<div id="appView" hidden>
+  <header>
+    <div class="brand">QY統計系統</div>
+    <nav id="mainNav">
+      <button data-page="overview">總覽</button>
+      <button data-page="records">收客記錄</button>
+      <button data-page="expenses">支出記錄</button>
+      <button data-page="accounting">會計記錄</button>
+    </nav>
+    <div class="userbox"><span id="whoami"></span>
+      <button id="changePwBtn" class="ghost">改密碼</button>
+      <button id="logoutBtn" class="ghost">登出</button></div>
+  </header>
+  <main id="main"></main>
+</div>
+<div id="modal" class="modal" hidden><div class="modal-card" id="modalCard"></div></div>
+<div id="toast" class="toast" hidden></div>
+<script src="config.js"></script>
+<script src="supabase-api.js"></script>
+<script src="recognize.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
