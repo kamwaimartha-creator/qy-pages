@@ -91,7 +91,50 @@ async function renderOverview(main){
   ${o.byItinerary.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.count}</td><td>${x.guests}</td><td class="money">${money(x.receivable)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">暫無資料</td></tr>'}</table>
   <h3>按組團社統計</h3>
   <table><tr><th>組團社</th><th>訂單</th><th>客人</th><th>應收</th><th>已收</th></tr>
-  ${o.byAgency.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.count}</td><td>${x.guests}</td><td class="money">${money(x.receivable)}</td><td class="money">${money(x.received)}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">暫無資料</td></tr>'}</table>`;
+  ${o.byAgency.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.count}</td><td>${x.guests}</td><td class="money">${money(x.receivable)}</td><td class="money">${money(x.received)}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">暫無資料</td></tr>'}</table>
+  <h3>備份與還原</h3>
+  <div class="card">
+    <p class="muted" style="margin-top:0">免費版資料庫沒有自動備份，建議每星期下載一次完整備份檔，存放在公司電腦或雲端硬碟。
+    備份包含全部訂單、支出、會計記錄、名單及單號流水；證明附件本身存放在 Supabase Storage，備份只記錄檔案名，不包含附件。</p>
+    <div class="toolbar" style="margin-bottom:0">
+      <button class="primary" onclick="downloadBackup()">⬇ 下載備份</button>
+      <button class="danger" onclick="document.querySelector('#restoreFile').click()">還原備份…</button>
+      <input type="file" id="restoreFile" accept=".json,application/json" hidden onchange="pickRestoreFile(this)">
+    </div>
+  </div>`;
+}
+async function downloadBackup(){
+  try{
+    const r=await exportBackup();
+    const total=Object.values(r.counts).reduce((a,b)=>a+b,0);
+    toast(`備份已下載：${r.filename}（共 ${total} 筆）`);
+  }catch(e){alert('備份失敗：'+e.message)}
+}
+async function pickRestoreFile(input){
+  const f=input.files&&input.files[0]; input.value='';
+  if(!f)return;
+  let backup;
+  try{ backup=parseBackup(await f.text()); }
+  catch(e){alert(e.message);return}
+  const rows=Object.keys(BACKUP_LABELS).map(t=>
+    `<tr><td>${esc(BACKUP_LABELS[t])}</td><td>${backup.counts[t]} 筆</td></tr>`).join('');
+  openModal(`<h3>還原備份</h3>
+    <p>備份時間：<b>${esc(backup.exported_at||'（未記錄）')}</b>${backup.exported_by?` · 備份者：${esc(backup.exported_by)}`:''}</p>
+    <table>${rows}</table>
+    <p class="error" style="margin-top:12px">⚠ 警告：還原會刪除現時全部資料，改為備份檔的內容，無法復原。
+    還原前請先下載一次現時資料的備份。證明附件不在備份檔內，還原不會刪改 Storage 附件。</p>
+    <div class="toolbar"><button class="danger" id="restoreConfirm">確認還原，取代全部資料</button>
+    <button onclick="closeModal()">取消</button></div>`,true);
+  $('#restoreConfirm').onclick=async()=>{
+    const btn=$('#restoreConfirm'); btn.disabled=true; btn.textContent='還原中，請勿關閉頁面…';
+    try{
+      const r=await restoreBackup(backup);
+      closeModal();
+      const total=Object.values(r.counts).reduce((a,b)=>a+b,0);
+      alert(`還原成功，共 ${total} 筆，筆數核對無誤。`);
+      showPage('overview');
+    }catch(e){ btn.disabled=false; btn.textContent='確認還原，取代全部資料'; alert(e.message); }
+  };
 }
 
 // ---------- records ----------
