@@ -97,7 +97,7 @@ const _update = (table, id, patch) => _rest(`/${table}?id=eq.${id}`,
   .then(r => r[0]);
 const _delete = (table, id) => _rest(`/${table}?id=eq.${id}`, { method:'DELETE' });
 async function _insertIgnore(table, row){
-  await _rest('/' + table, { method:'POST',
+  await _rest('/' + table + '?on_conflict=name', { method:'POST',
     headers:{ 'Prefer':'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(row) });
 }
 async function _allocSeq(key, start){
