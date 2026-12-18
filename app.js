@@ -77,14 +77,22 @@ async function showPage(p){
 async function renderOverview(main){
   const o=await api('/api/overview');
   main.innerHTML=`<h2>總覽</h2>
-  <div class="cards">
+  <div class="cards cards-2">
     <div class="card"><div class="k">收客訂單</div><div class="v">${o.recordCount} 張</div></div>
     <div class="card"><div class="k">客人總數</div><div class="v">${o.guestCount} 位</div></div>
-    <div class="card"><div class="k">應收總額（人民幣）</div><div class="v money">${money(o.receivable)}</div></div>
-    <div class="card"><div class="k">已收款（人民幣）</div><div class="v money">${money(o.received)}</div></div>
-    <div class="card"><div class="k">未收合計</div><div class="v money">${money(o.outstandingReceivable)}</div></div>
-    <div class="card"><div class="k">未付合計</div><div class="v money">${money(o.outstandingPayable)}</div></div>
-    <div class="card"><div class="k">支出費用總數（人民幣）</div><div class="v money">${money(o.expenseTotal)}</div></div>
+  </div>
+  <div class="cards cards-3">
+    <div class="card"><div class="k">應收總額（人民幣）</div><div class="v money">${money(o.receivableTotal)}</div></div>
+    <div class="card"><div class="k">已收款（人民幣）</div><div class="v money">${money(o.receivedTotal)}</div></div>
+    <div class="card"><div class="k">應收餘額（人民幣）</div><div class="v money">${money(o.receivableBalance)}</div></div>
+  </div>
+  <div class="cards cards-3">
+    <div class="card"><div class="k">應付總額（人民幣）</div><div class="v money">${money(o.payableTotal)}</div></div>
+    <div class="card"><div class="k">已付款（人民幣）</div><div class="v money">${money(o.paidTotal)}</div></div>
+    <div class="card"><div class="k">應付餘額（人民幣）</div><div class="v money">${money(o.payableBalance)}</div></div>
+  </div>
+  <div class="cards cards-1">
+    <div class="card"><div class="k">利潤（人民幣）</div><div class="v money">${money(o.profit)}</div></div>
   </div>
   <h3>按行程統計</h3>
   <table><tr><th>行程</th><th>訂單</th><th>客人</th><th>應收</th></tr>

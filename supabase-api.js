@@ -745,6 +745,19 @@ async function api(path, opts = {}){
       byAgency[ag].receivable=_round2(byAgency[ag].receivable+r.receivable);
       byAgency[ag].received=_round2(byAgency[ag].received+r.received);
     }
+    // 總覽四組數字（與會計邏輯一致：代收不計入已收，撤銷不計）
+    const receivableTotal=_round2(
+      recViews.filter(r=>r.receivable>0).reduce((s,r)=>s+r.receivable,0) +
+      expViews.filter(e=>e.totalCny<0).reduce((s,e)=>s-e.totalCny,0));
+    const receivedTotal=_round2(settlements
+      .filter(x=>!x.voided && x.source!=='agency_collect' && x.kind==='received')
+      .reduce((s,x)=>s+_num(x.amount),0));
+    const payableTotal=_round2(
+      expViews.filter(e=>e.totalCny>0).reduce((s,e)=>s+e.totalCny,0) +
+      recViews.filter(r=>r.receivable<0).reduce((s,r)=>s-r.receivable,0));
+    const paidTotal=_round2(settlements
+      .filter(x=>!x.voided && x.source!=='agency_collect' && x.kind==='paid')
+      .reduce((s,x)=>s+_num(x.amount),0));
     return {
       recordCount:recViews.length,
       guestCount:recViews.reduce((s,r)=>s+r.guestCount,0),
@@ -753,6 +766,11 @@ async function api(path, opts = {}){
       expenseTotal:_round2(expViews.reduce((s,e)=>s+e.totalCny,0)),
       outstandingReceivable:_round2(items.filter(i=>i.direction==='receivable').reduce((s,i)=>s+i.balance,0)),
       outstandingPayable:_round2(items.filter(i=>i.direction==='payable').reduce((s,i)=>s+i.balance,0)),
+      receivableTotal, receivedTotal,
+      receivableBalance:_round2(receivableTotal-receivedTotal),
+      payableTotal, paidTotal,
+      payableBalance:_round2(payableTotal-paidTotal),
+      profit:_round2(receivableTotal-payableTotal),
       byItinerary:Object.values(byItinerary), byAgency:Object.values(byAgency) };
   }
   throw new Error('找不到接口 ' + pathname);
