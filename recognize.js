@@ -40,8 +40,18 @@ function parse(raw, agencies) {
 
   /* ---- 試算表貼上（Excel 複製：表頭列 + 每位客人一行，Tab 分隔） ---- */
   if (t.includes('\t')) {
-    const rows = t.split(/\r?\n/).map(r => r.split('\t').map(c => c.trim()));
-    const normH = h => String(h || '').replace(/[\s　]/g, '');
+    // Excel 複製格式：含換行嘅儲存格會用引號包住，要按引號解析，唔可以逐行切
+    const rows = []; { let row = [], cell = '', q = false;
+      for (let i = 0; i < t.length; i++) { const ch = t[i];
+        if (q) { if (ch === '"') { if (t[i+1] === '"') { cell += '"'; i++; } else q = false; }
+          else cell += ch; }
+        else if (ch === '"' && cell === '') q = true;
+        else if (ch === '\t') { row.push(cell.trim()); cell = ''; }
+        else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i+1] === '\n') i++;
+          row.push(cell.trim()); cell = ''; rows.push(row); row = []; }
+        else cell += ch; }
+      row.push(cell.trim()); rows.push(row); }
+    const normH = h => String(h || '').replace(/[\s　"“”]/g, '');
     const hi = rows.findIndex(r => { const j = r.map(normH).join('|');
       return /姓名/.test(j) && /(日期|出生)/.test(j); });
     if (hi >= 0) {
@@ -54,7 +64,7 @@ function parse(raw, agencies) {
         hkNights: col(/香港住宿晚數|香港住宿晚数/), hotel: col(/指定酒店|酒店要求/),
         pickup: col(/^出[發发]$/), end: col(/^返程$|完[團团]/), remarks: col(/行程備註|行程备注/),
         sim: col(/^流量卡$/), collect: col(/^代收/), pub: col(/公[賬帐账].*收款.*金額|公[賬帐账].*收款.*金额/),
-        agency: col(/^組團社$|^组团社$/), settle: col(/結算價|结算价/),
+        agency: col(/^組團社$|^组团社$/), settle: col(/結算價|结算价/), leaving: col(/[離离][團团]費用|[離离][團团]费用/),
         routeFee: col(/^團費\/房費$|^团费\/房费$|^團費$|^团费$/),
         fly: col(/飛車|飞车/), night: col(/夜遊|夜游/), wax: col(/蠟像|蜡像/) };
       const data = rows.slice(hi + 1).filter(r =>
@@ -128,6 +138,8 @@ function parse(raw, agencies) {
         if (nights !== '' && Number(nights) > 0 && !hotel && !dbl && !tpl)
           confirm.push('香港住宿晚數 ' + nights + '，入住／退房日期未註明，請手動填');
         const rem = shared(C.remarks); if (rem) addRemark(rem);
+        const lv = shared(C.leaving);
+        if (lv !== '' && !isNaN(Number(lv))) set('leavingFee', Number(lv));
         for (const [ci, pre] of [[C.fly,'fly'],[C.night,'night'],[C.wax,'wax']]) {
           if (ci < 0) continue;
           const v = shared(ci);
