@@ -147,6 +147,8 @@ function parse(raw, agencies) {
           set(pre + 'Qty', Number(v));
           const pm = heads[ci].match(/(\d+(?:\.\d+)?)\s*\/\s*[位張张]/);
           if (pm) set(pre + 'Price', +pm[1]); }
+        if (F.itinerary === '香港一天遊' && F.departureDate && !F.returnDate)
+          set('returnDate', F.departureDate);
         filled.push('客人 ' + guestsS.length + ' 位：' +
           guestsS.map(g => [g.name, g.gender, g.birth, g.phone, g.idInfo].filter(Boolean).join(' ')).join('；'));
         return { fields: F, guests: guestsS, filled, confirm };
@@ -525,6 +527,8 @@ function parse(raw, agencies) {
   for (const f of giftPrices) if (F[f] !== undefined) { const v = F[f]; delete F[f];
     const i = filled.findIndex(x => x.startsWith((LABELS[f]||f) + '：')); if (i >= 0) filled.splice(i, 1);
     filled.push((LABELS[f]||f) + '：' + v + '（贈送，表單填 ¥0）'); }
+  if (F.itinerary === '香港一天遊' && F.departureDate && !F.returnDate)
+    set('returnDate', F.departureDate);
   if (!filled.length && !confirm.length) confirm.push('未能識別任何項目，請檢查文字');
   return { fields: F, guests, filled, confirm };
 }

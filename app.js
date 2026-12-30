@@ -312,7 +312,17 @@ async function openRecordForm(id){
     out.agency=$('#agencySel').value==='__new'?$('#agencyNew').value.trim():$('#agencySel').value;
     return out;
   }
+  let autoReturn='';
   function refresh(){
+    const v0=collect();
+    // 香港一天遊：返程日期默認等於出發日期（手動改過就唔覆寫）
+    if(v0.itinerary==='香港一天遊'){
+      const dep=parseDateInput(v0.departureDate||'');
+      const retEl=$('#modalCard [data-f="returnDate"]');
+      if(dep&&retEl&&(!retEl.value.trim()||retEl.value.trim()===autoReturn)){
+        retEl.value=dep;autoReturn=dep;
+      }
+    }
     const v=collect();
     const fee=(prefix,q,p)=>{const el=$(`[data-fee="${prefix}"]`);if(el)el.value=money(num(v[q])*num(v[p]))};
     fee('route','routePeople','routePrice');
