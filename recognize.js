@@ -38,6 +38,110 @@ function parse(raw, agencies) {
     if (i >= 0) filled[i] = '行程備註：' + F.remarks; else filled.push('行程備註：' + F.remarks); };
   const segAfter = (re, len) => { const m = t.match(re); return m ? t.slice(m.index, m.index + (len||60)) : ''; };
 
+  /* ---- 試算表貼上（Excel 複製：表頭列 + 每位客人一行，Tab 分隔） ---- */
+  if (t.includes('\t')) {
+    const rows = t.split(/\r?\n/).map(r => r.split('\t').map(c => c.trim()));
+    const normH = h => String(h || '').replace(/[\s　]/g, '');
+    const hi = rows.findIndex(r => { const j = r.map(normH).join('|');
+      return /姓名/.test(j) && /(日期|出生)/.test(j); });
+    if (hi >= 0) {
+      const heads = rows[hi].map(normH);
+      const col = re => heads.findIndex(h => re.test(h));
+      const C = { date: col(/^日期$|出[發发]日期|參[團团]日期/), name: col(/^姓名$/),
+        id: col(/身份|證件|证件/), gender: col(/^性[別别]$/), birth: col(/出生/),
+        phone: col(/手機|手机|電話|电话/), route: col(/線路|线路|行程名稱|行程名称/),
+        diamond: col(/鑽|钻/), dbl: col(/雙人|双人/), tpl: col(/三人|加床/),
+        hkNights: col(/香港住宿晚數|香港住宿晚数/), hotel: col(/指定酒店|酒店要求/),
+        pickup: col(/^出[發发]$/), end: col(/^返程$|完[團团]/), remarks: col(/行程備註|行程备注/),
+        sim: col(/^流量卡$/), collect: col(/^代收/), pub: col(/公[賬帐账].*收款.*金額|公[賬帐账].*收款.*金额/),
+        agency: col(/^組團社$|^组团社$/), settle: col(/結算價|结算价/),
+        routeFee: col(/^團費\/房費$|^团费\/房费$|^團費$|^团费$/),
+        fly: col(/飛車|飞车/), night: col(/夜遊|夜游/), wax: col(/蠟像|蜡像/) };
+      const data = rows.slice(hi + 1).filter(r =>
+        (C.name >= 0 && r[C.name] && /[一-鿿]{2,4}/.test(r[C.name])) ||
+        (C.id >= 0 && r[C.id]));
+      if (data.length) {
+        const isoS = (y, mo, d) => { const dt = new Date(Date.UTC(y, mo - 1, d));
+          return (dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d)
+            ? `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}` : null; };
+        const parseD = s => { if (!s) return null; let mm;
+          if ((mm = s.match(/(20\d{2}|19\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})/)))
+            return isoS(+mm[1], +mm[2], +mm[3]);
+          if ((mm = s.match(/(\d{1,2})月(\d{1,2})[日号號]?/))) {
+            const now = new Date(); let y = now.getFullYear();
+            if ((now - new Date(y, +mm[1] - 1, +mm[2])) / 86400000 > 60) y++;
+            return isoS(y, +mm[1], +mm[2]); }
+          return null; };
+        const guestsS = data.map(r => { const g = {};
+          if (C.name >= 0 && r[C.name]) g.name = r[C.name];
+          if (C.id >= 0 && r[C.id]) g.idInfo = r[C.id].toUpperCase();
+          if (C.gender >= 0 && /[男女]/.test(r[C.gender] || '')) g.gender = r[C.gender].match(/[男女]/)[0];
+          if (C.birth >= 0) { const b = parseD(r[C.birth]); if (b) g.birth = b; }
+          if (C.phone >= 0 && r[C.phone]) g.phone = r[C.phone].replace(/\D/g, '');
+          return g; });
+        // 共用欄位：取第一個非空值，各行不同就提示
+        const shared = ci => { if (ci < 0) return '';
+          const vals = [...new Set(data.map(r => r[ci] || '').filter(Boolean))];
+          if (vals.length > 1) confirm.push(`試算表「${heads[ci]}」各行不同（${vals.join('／')}），已取第一個`);
+          return vals[0] || ''; };
+        const dep = parseD(shared(C.date)); if (dep) set('departureDate', dep);
+        const route = shared(C.route);
+        if (/澳[門门]/.test(route) && /自由行/.test(route)) set('itinerary', '香港一天遊+自由行+澳門一天遊');
+        else if (/香港/.test(route)) set('itinerary', '香港一天遊');
+        else if (route) confirm.push('線路名稱「' + route + '」未能對應篩選行程，請手動揀');
+        const normP = p => p.replace('黄','黃').replace('广','廣');
+        const pk = shared(C.pickup), en = shared(C.end);
+        if (/^(深圳|黃大仙|黄大仙|珠海|[廣广]州|香港)$/.test(pk)) set('pickup', normP(pk));
+        if (/^(深圳|黃大仙|黄大仙|珠海|[廣广]州|香港)$/.test(en)) set('endPlace', normP(en));
+        const ag = shared(C.agency);
+        if (ag) { const hit = (agencies || []).find(a => a === ag) ||
+          [['抖音 - 明杰',/明杰/],['抖音 - 楊小林',/[楊杨]小林/],['環球青旅 - 謝總',/[謝谢][總总]|青旅/],
+           ['天天假期',/天天假期/],['環球國旅 - 李總',/李[總总]|[國国]旅/],['深圳金威',/金威/],
+           ['Q遊直客',/Q\s*[遊游]|直客/i]].find(([, re]) => re.test(ag));
+          set('agency', Array.isArray(hit) ? hit[0] : (hit || ag)); }
+        set('routePeople', guestsS.length);
+        const fee = shared(C.routeFee);
+        if (fee !== '' && !isNaN(Number(fee))) {
+          const total = Number(fee);
+          if (total % guestsS.length === 0) { set('routePrice', total / guestsS.length);
+            confirm.push(`線路單價 ${total / guestsS.length} 係由團費／房費總額 ${total} ÷ ${guestsS.length} 人推算，請確認`); }
+          else confirm.push(`團費／房費總額 ${total} 未能平均拆分 ${guestsS.length} 人，請手動填線路單價`); }
+        const settle = shared(C.settle);
+        if (settle !== '') { addRemark('組團社結算價：' + settle);
+          confirm.push('組團社結算價 ' + settle + ' 已放入行程備註，未用作線路單價，請確認'); }
+        const simQ = shared(C.sim);
+        if (simQ !== '' && !isNaN(Number(simQ)) && Number(simQ) > 0) {
+          if (F.itinerary === '香港一天遊') { set('sim1Qty', Number(simQ));
+            confirm.push('流量卡 ' + simQ + ' 張已填一日流量卡，收客／贈送同單價未註明，請確認'); }
+          else confirm.push('流量卡 ' + simQ + ' 張未註明一日／兩日／多日，請確認'); }
+        const colAmt = shared(C.collect);
+        if (colAmt !== '' && !isNaN(Number(colAmt))) set('agencyCollect', Number(colAmt));
+        const pubAmt = shared(C.pub);
+        if (pubAmt !== '' && !isNaN(Number(pubAmt))) set('publicReceived', Number(pubAmt));
+        const hotel = shared(C.hotel); if (hotel) set('hkHotelReq', hotel);
+        const dia = shared(C.diamond);
+        if (dia && /[1-5]/.test(dia)) set('hkDiamond', dia.match(/[1-5]/)[0] + '鑽');
+        const dbl = shared(C.dbl), tpl = shared(C.tpl);
+        if (dbl !== '' && !isNaN(Number(dbl)) && Number(dbl) > 0) set('hkDouble', Number(dbl));
+        if (tpl !== '' && !isNaN(Number(tpl)) && Number(tpl) > 0) set('hkTriple', Number(tpl));
+        const nights = shared(C.hkNights);
+        if (nights !== '' && Number(nights) > 0 && !hotel && !dbl && !tpl)
+          confirm.push('香港住宿晚數 ' + nights + '，入住／退房日期未註明，請手動填');
+        const rem = shared(C.remarks); if (rem) addRemark(rem);
+        for (const [ci, pre] of [[C.fly,'fly'],[C.night,'night'],[C.wax,'wax']]) {
+          if (ci < 0) continue;
+          const v = shared(ci);
+          if (v === '' || isNaN(Number(v)) || Number(v) <= 0) continue;
+          set(pre + 'Qty', Number(v));
+          const pm = heads[ci].match(/(\d+(?:\.\d+)?)\s*\/\s*[位張张]/);
+          if (pm) set(pre + 'Price', +pm[1]); }
+        filled.push('客人 ' + guestsS.length + ' 位：' +
+          guestsS.map(g => [g.name, g.gender, g.birth, g.phone, g.idInfo].filter(Boolean).join(' ')).join('；'));
+        return { fields: F, guests: guestsS, filled, confirm };
+      }
+    }
+  }
+
   /* ---- 組團社 ---- */
   const VARIANTS = [
     ['抖音 - 明杰', /明杰/], ['抖音 - 楊小林', /[楊杨]小林/],
