@@ -40,10 +40,9 @@ function makeResizable(table,key){
   if(!table||table.dataset.resizable)return; table.dataset.resizable='1';
   const ths=[...table.querySelectorAll('tr:first-child th')];
   let saved=[]; try{saved=JSON.parse(localStorage.getItem('qyColWidths-'+key)||'[]')}catch(e){}
-  const apply=ws=>{ if(!ws.length)return; table.style.tableLayout='fixed';
-    ths.forEach((th,i)=>{if(ws[i])th.style.width=ws[i]+'px'});
-    table.style.width=ws.reduce((a,b)=>a+(b||0),0)+'px';
-    if(table.parentElement)table.parentElement.style.overflowX='auto'; };
+  const apply=ws=>{ if(!ws.length)return; table.style.tableLayout='fixed'; table.style.width='100%';
+    const total=ws.reduce((a,b)=>a+(b||0),0)||1;
+    ths.forEach((th,i)=>{if(ws[i])th.style.width=(ws[i]/total*100)+'%'}); };
   apply(saved);
   ths.forEach((th,i)=>{
     if(i===ths.length-1)return;
@@ -57,9 +56,14 @@ function makeResizable(table,key){
       if(table.style.tableLayout!=='fixed'){
         const ws=ths.map(x=>Math.round(x.getBoundingClientRect().width)); apply(ws);
       }
+      const next=ths[i+1];
       const startX=e.clientX, startW=th.getBoundingClientRect().width;
-      const move=ev=>{th.style.width=Math.max(50,startW+ev.clientX-startX)+'px';
-        table.style.width=ths.reduce((a,x)=>a+x.getBoundingClientRect().width,0)+'px'};
+      const startNext=next?next.getBoundingClientRect().width:0;
+      const move=ev=>{let dx=ev.clientX-startX;
+        dx=Math.max(50-startW,Math.min(dx,startNext-50));
+        const total=table.getBoundingClientRect().width;
+        th.style.width=((startW+dx)/total*100)+'%';
+        if(next)next.style.width=((startNext-dx)/total*100)+'%'};
       const up=()=>{document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);
         try{localStorage.setItem('qyColWidths-'+key,JSON.stringify(ths.map(x=>Math.round(x.getBoundingClientRect().width))))}catch(err){}};
       document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);

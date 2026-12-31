@@ -70,3 +70,7 @@ details.company>summary .spacer{flex:1}
 
 .col-resize{position:absolute;top:0;right:-4px;width:8px;height:100%;cursor:col-resize;z-index:2}
 .col-resize:hover{background:rgba(21,101,192,.35)}
+
+td{overflow-wrap:anywhere}
+.badge{display:inline-block;white-space:normal;line-height:1.35}
+td button{padding:5px 8px;margin:1px}
