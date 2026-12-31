@@ -24,7 +24,7 @@ function ageOf(birth){
 }
 function nights(a,b){const x=parseDateInput(a),y=parseDateInput(b);if(!x||!y)return'';
   const n=(Date.parse(y)-Date.parse(x))/86400000;return n<0?'⚠ 退房早於入住':n}
-function openModal(html,narrow){const c=$('#modalCard');c.innerHTML=html;c.className='modal-card'+(narrow?' narrow':'');$('#modal').hidden=false}
+function openModal(html,narrow){const c=$('#modalCard');c.innerHTML=html;c.className='modal-card'+(narrow?' narrow':'');$('#modal').hidden=false;$('#modal').scrollTop=0;c.scrollTop=0}
 function closeModal(){$('#modal').hidden=true;$('#modalCard').innerHTML=''}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 async function fileToProof(input){
