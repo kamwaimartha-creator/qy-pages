@@ -116,9 +116,7 @@ function parse(raw, agencies) {
           if (total % guestsS.length === 0) { set('routePrice', total / guestsS.length);
             confirm.push(`線路單價 ${total / guestsS.length} 係由團費／房費總額 ${total} ÷ ${guestsS.length} 人推算，請確認`); }
           else confirm.push(`團費／房費總額 ${total} 未能平均拆分 ${guestsS.length} 人，請手動填線路單價`); }
-        const settle = shared(C.settle);
-        if (settle !== '') { addRemark('組團社結算價：' + settle);
-          confirm.push('組團社結算價 ' + settle + ' 已放入行程備註，未用作線路單價，請確認'); }
+        // 組團社結算價唔入系統，忽略（用戶 2026-12-31 指定）
         const simQ = shared(C.sim);
         if (simQ !== '' && !isNaN(Number(simQ)) && Number(simQ) > 0) {
           if (F.itinerary === '香港一天遊') { set('sim1Qty', Number(simQ));
@@ -395,9 +393,7 @@ function parse(raw, agencies) {
     if (F.routePeople && +m[1] % F.routePeople === 0) set('routePrice', +m[1] / F.routePeople);
     else confirm.push(`線路費用總額 ¥${m[1]} 未能拆分人數×單價`); }
 
-  const settleNotes = clauses.filter(c => /[結结]算/.test(c) && /\d/.test(c));
-  if (settleNotes.length) { settleNotes.forEach(c => addRemark(c));
-    confirm.push('結算價備註已放入行程備註，未用作線路單價，請確認'); }
+  // 結算價唔入系統，忽略（用戶 2026-12-31 指定）
 
   /* ---- 流量卡 + 轉換插 ---- */
   const SIM = [['sim1', /(?:一[日天]|1[日天])\s*(?:流量卡|電話卡|电话卡|上網卡|上网卡|流量)/],
