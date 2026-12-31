@@ -226,7 +226,7 @@ function _recordView(r, settlements, sums){
     outstanding: receivable>=0 ? _round2(receivable-received) : _round2(-receivable-paid) };
 }
 function _expenseView(e, sums){
-  return { id:e.id, orderNo:e.order_no, departureDate:e.departure_date, supplier:e.supplier,
+  return { id:e.id, orderNo:e.order_no, departureDate:e.departure_date, tourDate:e.tour_date||e.departure_date, supplier:e.supplier,
     category:e.category, quantity:_num(e.quantity), unitPrice:_num(e.unit_price), currency:e.currency,
     rate:_num(e.rate), totalCny:_num(e.total_cny), remarks:e.remarks, recordedAt:e.recorded_at,
     received:sums['expense:'+e.id+':received']||0, paid:sums['expense:'+e.id+':paid']||0 };
@@ -253,11 +253,11 @@ function _outstandingItems(records, expenses, sums){
     if(totalCny >= 0){
       const balance = _round2(totalCny-paid);
       if(balance > 0.005) items.push({type:'expense',id:e.id,orderNo:e.order_no,company:e.supplier||'未填對方',
-        direction:'payable',total:totalCny,settled:paid,balance,date:e.departure_date,label:e.category});
+        direction:'payable',total:totalCny,settled:paid,balance,date:e.tour_date||e.departure_date,label:e.category});
     } else {
       const total = _round2(-totalCny), balance = _round2(total-received);
       if(balance > 0.005) items.push({type:'expense',id:e.id,orderNo:e.order_no,company:e.supplier||'未填對方',
-        direction:'receivable',total,settled:received,balance,date:e.departure_date,label:(e.category||'')+'（應收賬）'});
+        direction:'receivable',total,settled:received,balance,date:e.tour_date||e.departure_date,label:(e.category||'')+'（應收賬）'});
     }
   }
   return items;
@@ -496,7 +496,9 @@ async function api(path, opts = {}){
   }
   if(pathname==='/api/expenses' && method==='POST'){
     const departure = body.departureDate ? _parseDate(body.departureDate) : '';
-    if(departure===null) throw new Error('出發日期無法識別');
+    if(departure===null) throw new Error('使用日期無法識別');
+    const tour = body.tourDate ? _parseDate(body.tourDate) : departure;
+    if(tour===null) throw new Error('出團日期無法識別');
     const supplier=String(body.supplier||'').trim(), category=String(body.category||'').trim();
     if(supplier) await _insertIgnore('suppliers', {name:supplier});
     if(category) await _insertIgnore('expense_categories', {name:category, sort:99});
@@ -505,7 +507,7 @@ async function api(path, opts = {}){
     const rate = currency==='HKD' ? _num(body.rate) : 1;
     if(currency==='HKD' && !(rate>0)) throw new Error('港幣支出必須填匯率（1港幣 = ?人民幣）');
     const total = _round2(qty*price*rate);
-    const fields = { departure_date:departure, supplier, category, quantity:qty,
+    const fields = { departure_date:departure, tour_date:tour, supplier, category, quantity:qty,
       unit_price:price, currency, rate, total_cny:total, remarks:String(body.remarks||'') };
     let row;
     if(body.id){
@@ -516,13 +518,21 @@ async function api(path, opts = {}){
         const gotAmt=_round2(st.filter(x=>x.kind==='received').reduce((a,x)=>a+_num(x.amount),0));
         if(total>=0&&paidAmt>total+0.005) throw new Error(`費用總數 ¥${total} 細過已登記付款 ¥${paidAmt}，請先在會計記錄調整已付記錄`);
         if(total<0&&gotAmt>-total+0.005) throw new Error(`應收賬 ¥${-total} 細過已登記收款 ¥${gotAmt}，請先在會計記錄調整已收記錄`); }
-      row = await _update('expenses', old.id, fields);
+      try{ row = await _update('expenses', old.id, fields); }
+      catch(err){ if(!/tour_date/.test(err.message)) throw err;
+        const f2={...fields}; delete f2.tour_date; row=await _update('expenses', old.id, f2); row._tourDateNotSaved=true; }
     } else {
-      row = await _insert('expenses', { order_no: await _allocXO(), ...fields,
-        recorded_at:_nowHKT(), created_by:_who() });
+      try{ row = await _insert('expenses', { order_no: await _allocXO(), ...fields,
+        recorded_at:_nowHKT(), created_by:_who() }); }
+      catch(err){ if(!/tour_date/.test(err.message)) throw err;
+        const f2={...fields}; delete f2.tour_date;
+        row = await _insert('expenses', { order_no: await _allocXO(), ...f2,
+          recorded_at:_nowHKT(), created_by:_who() }); row._tourDateNotSaved=true; }
     }
     const {settlements} = await _loadAll();
-    return _expenseView(row, _settlementSums(settlements));
+    const view=_expenseView(row, _settlementSums(settlements));
+    if(row._tourDateNotSaved) view.tourDateNotSaved=true;
+    return view;
   }
   if(seg[1]==='expenses' && seg[3]==='delete'){
     const doomed=await _select('settlements',`select=*&target_type=eq.expense&target_id=eq.${Number(seg[2])}&voided=eq.false`);
@@ -808,10 +818,10 @@ async function exportCsv(kind){
       }
       _downloadCsv('qy-records.csv', rows);
     } else if(kind==='expenses'){
-      const rows = [['訂單號','錄單日期及時間','出發日期','供應商','類別','數量','單價','貨幣','匯率','費用總數(人民幣)','已付(人民幣)','已收(人民幣)','備註']];
+      const rows = [['訂單號','錄單日期及時間','出團日期','使用日期','供應商','類別','數量','單價','貨幣','匯率','費用總數(人民幣)','已付(人民幣)','已收(人民幣)','備註']];
       for(const e of [...expenses].sort((a,b)=>(a.departure_date+a.order_no).localeCompare(b.departure_date+b.order_no))
           .map(x=>_expenseView(x, sums)))
-        rows.push([e.orderNo, e.recordedAt.replace('T',' '), e.departureDate, e.supplier,
+        rows.push([e.orderNo, e.recordedAt.replace('T',' '), e.tourDate, e.departureDate, e.supplier,
           e.category, e.quantity, e.unitPrice, e.currency, e.rate, e.totalCny, e.paid,
           e.received, e.remarks]);
       _downloadCsv('qy-expenses.csv', rows);
@@ -847,7 +857,7 @@ const BACKUP_COLUMNS = {
   expense_categories:['id','name','sort'],
   records:['id','order_no','prev_order_nos','agency','departure_date','receivable',
     'public_received','guest_count','data','recorded_at','created_by','updated_at'],
-  expenses:['id','order_no','departure_date','supplier','category','quantity','unit_price',
+  expenses:['id','order_no','departure_date','tour_date','supplier','category','quantity','unit_price',
     'currency','rate','total_cny','remarks','recorded_at','created_by'],
   settlement_batches:['id','batch_no','kind','company','method','total','date','note',
     'proof_file','proof_name','voided','recorded_at','created_by'],

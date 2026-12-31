@@ -502,15 +502,15 @@ async function renderExpenses(main){
 function drawExpenses(){
   const q=expenseFilter.q.trim().toLowerCase();
   const list=cache.expenses.filter(e=>(!expenseFilter.category||e.category===expenseFilter.category)&&
-    (expenseFilter.day==='all'||e.departureDate===hktDate(expenseFilter.day==='today'?0:-1))&&
-    (!q||[e.orderNo,e.supplier,e.category,e.departureDate,e.remarks].join(' ').toLowerCase().includes(q)));
+    (expenseFilter.day==='all'||(e.tourDate||e.departureDate)===hktDate(expenseFilter.day==='today'?0:-1))&&
+    (!q||[e.orderNo,e.supplier,e.category,e.tourDate,e.departureDate,e.remarks].join(' ').toLowerCase().includes(q)));
   $('#expSummary').textContent=`共 ${list.length} 筆 · 費用總數合計 ${money(list.reduce((s,e)=>s+e.totalCny,0))}（人民幣）`
-    +(expenseFilter.day==='all'?'':`（按出發日期：${expenseFilter.day==='today'?'今日':'昨天'} ${hktDate(expenseFilter.day==='today'?0:-1)}）`);
-  $('#expList').innerHTML=list.length?`<table><tr><th>訂單號</th><th>出發日期</th><th>供應商／類別</th><th>數量 × 單價</th><th>費用總數（人民幣）</th><th>狀態</th><th></th></tr>
+    +(expenseFilter.day==='all'?'':`（按出團日期：${expenseFilter.day==='today'?'今日':'昨天'} ${hktDate(expenseFilter.day==='today'?0:-1)}）`);
+  $('#expList').innerHTML=list.length?`<table><tr><th>訂單號</th><th>出團日期</th><th>使用日期</th><th>供應商／類別</th><th>數量 × 單價</th><th>費用總數（人民幣）</th><th>狀態</th><th></th></tr>
   ${list.map(e=>{
     const settled=e.totalCny>=0?e.paid:e.received, total=Math.abs(e.totalCny), bal=Math.round((total-settled)*100)/100;
     return `<tr><td><b>${esc(e.orderNo)}</b><div class="muted">錄單 ${esc(e.recordedAt.replace('T',' '))}</div></td>
-    <td>${esc(e.departureDate||'—')}</td><td>${esc(e.supplier||'—')}<div class="muted">${esc(e.category||'')}</div></td>
+    <td>${esc(e.tourDate||e.departureDate||'—')}</td><td>${esc(e.departureDate||'—')}</td><td>${esc(e.supplier||'—')}<div class="muted">${esc(e.category||'')}</div></td>
     <td>${e.quantity} × ${e.currency==='HKD'?'HK$':'¥'}${e.unitPrice}${e.currency==='HKD'?`<div class="muted">匯率 ${e.rate}</div>`:''}</td>
     <td class="money">${e.totalCny<0?`<span class="badge">應收賬 ${money(-e.totalCny)}</span>`:money(e.totalCny)}
       ${e.remarks?`<div class="muted">${esc(e.remarks)}</div>`:''}</td>
@@ -532,7 +532,8 @@ function openExpenseForm(id){
   ${e?`<p class="muted">訂單號 <b>${esc(e.orderNo)}</b> · 錄單日期及時間 ${esc(e.recordedAt.replace('T',' '))}</p>`
      :'<p class="muted">儲存後自動生成 XO-000000 訂單號及錄單日期及時間。</p>'}
   <div class="grid">
-    <label>出發日期<input id="expDeparture" placeholder="如 20261220" value="${esc(e?e.departureDate:'')}"></label>
+    <label>出團日期<input id="expTour" placeholder="如 20261220" value="${esc(e?(e.tourDate||e.departureDate):hktDate(0))}"></label>
+    <label>使用日期<input id="expDeparture" placeholder="如 20261220" value="${esc(e?e.departureDate:hktDate(0))}"></label>
     ${selWithNew('供應商','supplier',cache.suppliers,e?e.supplier:'')}
     ${selWithNew('類別','category',cache.categories,e?e.category:'')}
     <label>數量<input id="expQty" type="number" step="any" value="${e?e.quantity:''}"></label>
@@ -552,16 +553,20 @@ function openExpenseForm(id){
     const total=num($('#expQty').value)*num($('#expPrice').value)*(hkd?num($('#expRate').value):1);
     $('#expTotal').value=(total<0?'應收賬 ':'')+money(Math.abs(total))+' = 數量 × 單價'+(hkd?' × 匯率':'');
   }
+  let autoUse=$('#expDeparture').value;
+  $('#expTour').addEventListener('input',()=>{const u=$('#expDeparture');
+    if(!u.value.trim()||u.value.trim()===autoUse){u.value=$('#expTour').value;autoUse=u.value}});
   ['expQty','expPrice','expRate','expCurrency'].forEach(i=>$('#'+i).addEventListener('input',refresh));
   refresh();
   $('#saveExpense').onclick=async()=>{
     try{
       const pick=f=>$('#'+f+'Sel').value==='__new'?$('#'+f+'New').value.trim():$('#'+f+'Sel').value;
-      const saved=await post('/api/expenses',{id:e?e.id:null,departureDate:$('#expDeparture').value,
+      const saved=await post('/api/expenses',{id:e?e.id:null,tourDate:$('#expTour').value,departureDate:$('#expDeparture').value,
         supplier:pick('supplier'),category:pick('category'),quantity:$('#expQty').value,
         unitPrice:$('#expPrice').value,currency:$('#expCurrency').value,rate:$('#expRate').value,
         remarks:$('#expRemarks').value});
       closeModal();toast('已儲存，訂單號 '+saved.orderNo);showPage('expenses');
+      if(saved.tourDateNotSaved)alert('出團日期未儲存：資料庫未加 tour_date 欄，請將 expense-tour-date.sql 貼去 Supabase SQL Editor 執行一次，之後再編輯儲存。');
     }catch(err){alert(err.message)}
   };
 }
