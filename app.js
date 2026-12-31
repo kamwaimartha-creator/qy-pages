@@ -193,7 +193,7 @@ async function renderRecords(main){
   <div class="toolbar">
     ${[['all','全部'],['yesterday','昨天'],['today','今天'],['tomorrow','明天']].map(([k,v])=>
       `<button data-day="${k}" class="${recordFilter.day===k?'primary':''}">${v}</button>`).join('')}
-    <input id="recDate" placeholder="自訂出發日期，如 20261220" value="${esc(recordFilter.date)}" style="max-width:200px">
+    <input id="recDate" placeholder="自訂出團日期，如 20261220" value="${esc(recordFilter.date)}" style="max-width:200px">
     <input type="search" id="recSearch" placeholder="搜尋訂單號／曾用訂單號／客人／組團社…" value="${esc(recordFilter.q)}">
     <span class="spacer"></span>
     <button onclick="exportCsv('records')">匯出 CSV</button>
@@ -220,8 +220,8 @@ function drawRecords(){
   });
   const guests=list.reduce((s,r)=>s+r.guestCount,0);
   const recv=list.reduce((s,r)=>s+r.receivable,0), out=list.reduce((s,r)=>s+r.outstanding,0);
-  $('#recSummary').textContent=`共 ${list.length} 張訂單 · ${guests} 位客人 · 應收 ${money(recv)} · 未收／應付 ${money(out)}（按出發日期篩選）`;
-  $('#recList').innerHTML=list.length?`<table><tr><th>訂單號</th><th>出發日期</th><th>組團社／行程</th><th>客人</th><th><span style="color:#1565c0">應收</span>/<span style="color:#d32f2f">應付</span>（人民幣）</th><th>已收</th><th>狀態</th><th></th></tr>
+  $('#recSummary').textContent=`共 ${list.length} 張訂單 · ${guests} 位客人 · 應收 ${money(recv)} · 未收／應付 ${money(out)}（按出團日期篩選）`;
+  $('#recList').innerHTML=list.length?`<table><tr><th>訂單號</th><th>出團日期</th><th>組團社／行程</th><th>客人</th><th><span style="color:#1565c0">應收</span>/<span style="color:#d32f2f">應付</span>（人民幣）</th><th>已收</th><th>狀態</th><th></th></tr>
   ${list.map(r=>`<tr>
     <td><b>${esc(r.orderNo)}</b>${r.prevOrderNos.length?`<div class="muted">曾用：${esc(r.prevOrderNos.join('、'))}</div>`:''}
       <div class="muted">錄單 ${esc(r.recordedAt.replace('T',' '))}</div></td>
