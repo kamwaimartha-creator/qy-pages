@@ -35,6 +35,38 @@ async function fileToProof(input){
 }
 const proofLink=(file,name)=>file?`<a href="#" onclick="openProof(decodeURIComponent('${encodeURIComponent(file)}'));return false">${esc(name||'查看證明')}</a>`:'';
 
+// 欄寬自行調整：拖表頭右邊，寬度記住喺本機；雙擊還原
+function makeResizable(table,key){
+  if(!table||table.dataset.resizable)return; table.dataset.resizable='1';
+  const ths=[...table.querySelectorAll('tr:first-child th')];
+  let saved=[]; try{saved=JSON.parse(localStorage.getItem('qyColWidths-'+key)||'[]')}catch(e){}
+  const apply=ws=>{ if(!ws.length)return; table.style.tableLayout='fixed';
+    ths.forEach((th,i)=>{if(ws[i])th.style.width=ws[i]+'px'});
+    table.style.width=ws.reduce((a,b)=>a+(b||0),0)+'px';
+    if(table.parentElement)table.parentElement.style.overflowX='auto'; };
+  apply(saved);
+  ths.forEach((th,i)=>{
+    if(i===ths.length-1)return;
+    th.style.position='relative';
+    const h=document.createElement('span'); h.className='col-resize'; h.title='拖動調整欄寬，雙擊還原';
+    th.appendChild(h);
+    h.addEventListener('dblclick',e=>{e.preventDefault();localStorage.removeItem('qyColWidths-'+key);
+      table.style.tableLayout='';table.style.width='';ths.forEach(x=>x.style.width='')});
+    h.addEventListener('mousedown',e=>{
+      e.preventDefault();
+      if(table.style.tableLayout!=='fixed'){
+        const ws=ths.map(x=>Math.round(x.getBoundingClientRect().width)); apply(ws);
+      }
+      const startX=e.clientX, startW=th.getBoundingClientRect().width;
+      const move=ev=>{th.style.width=Math.max(50,startW+ev.clientX-startX)+'px';
+        table.style.width=ths.reduce((a,x)=>a+x.getBoundingClientRect().width,0)+'px'};
+      const up=()=>{document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);
+        try{localStorage.setItem('qyColWidths-'+key,JSON.stringify(ths.map(x=>Math.round(x.getBoundingClientRect().width))))}catch(err){}};
+      document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);
+    });
+  });
+}
+
 // ---------- auth ----------
 $('#loginForm').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -199,6 +231,7 @@ function drawRecords(){
       <button onclick="copyRecord(${r.id})">複製</button>
       <button onclick="deleteRecord(${r.id},'${esc(r.orderNo)}')">刪除</button></td></tr>`).join('')}</table>`
     :'<p class="muted">沒有符合的記錄。</p>';
+  makeResizable($('#recList table'),'records');
 }
 async function copyRecord(id){try{const r=await post(`/api/records/${id}/copy`);toast('已複製，新訂單號 '+r.orderNo);showPage('records')}catch(e){alert(e.message)}}
 async function deleteRecord(id,no){if(!confirm(`確定刪除訂單 ${no}？訂單號不會重用。`))return;
@@ -465,6 +498,7 @@ function drawExpenses(){
     <td style="white-space:nowrap"><button onclick="openExpenseForm(${e.id})">編輯</button>
       <button onclick="deleteExpense(${e.id},'${esc(e.orderNo)}')">刪除</button></td></tr>`}).join('')}</table>`
     :'<p class="muted">沒有符合的支出。</p>';
+  makeResizable($('#expList table'),'expenses');
 }
 async function deleteExpense(id,no){if(!confirm(`確定刪除支出 ${no}？訂單號不會重用。`))return;
   try{await post(`/api/expenses/${id}/delete`);toast('已刪除');showPage('expenses')}catch(e){alert(e.message)}}

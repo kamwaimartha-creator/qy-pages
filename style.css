@@ -67,3 +67,6 @@ details.company>summary .spacer{flex:1}
 @media(max-width:640px){.alloc-row{grid-template-columns:auto 1fr 110px}th,td{padding:7px 6px;font-size:14px}}
 
 [hidden]{display:none!important}
+
+.col-resize{position:absolute;top:0;right:-4px;width:8px;height:100%;cursor:col-resize;z-index:2}
+.col-resize:hover{background:rgba(21,101,192,.35)}
