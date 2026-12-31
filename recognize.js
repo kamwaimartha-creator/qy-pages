@@ -120,7 +120,7 @@ function parse(raw, agencies) {
         const simQ = shared(C.sim);
         if (simQ !== '' && !isNaN(Number(simQ)) && Number(simQ) > 0) {
           if (F.itinerary === '香港一天遊') { set('sim1Qty', Number(simQ));
-            confirm.push('流量卡 ' + simQ + ' 張已填一日流量卡，收客／贈送同單價未註明，請確認'); }
+            confirm.push('流量卡 ' + simQ + ' 張已填一日流量卡（單價默認 ¥8），收客／贈送未註明，請確認'); }
           else confirm.push('流量卡 ' + simQ + ' 張未註明一日／兩日／多日，請確認'); }
         const colAmt = shared(C.collect);
         if (colAmt !== '' && !isNaN(Number(colAmt))) set('agencyCollect', Number(colAmt));

@@ -257,7 +257,7 @@ async function openRecordForm(id){
   if(!cache.records)cache.records=await api('/api/records');
   if(!cache.agencies)cache.agencies=await api('/api/agencies');
   const rec=id?cache.records.find(r=>r.id===id):null;
-  const d=rec?JSON.parse(JSON.stringify(rec.data)):{guests:[{}],simMethod:'收客',insuranceMethod:'收客',contractMethod:'收客'};
+  const d=rec?JSON.parse(JSON.stringify(rec.data)):{guests:[{}],simMethod:'收客',sim1Price:8,sim2Price:0,simMultiPrice:0,insuranceMethod:'收客',contractMethod:'收客'};
   const agencies=(cache.agencies||[]).map(a=>a.name);
   if(d.agency&&!agencies.includes(d.agency))agencies.push(d.agency);
   const row3=inner=>`<div class="grid row3">${inner}</div>`;
@@ -416,7 +416,8 @@ async function openRecordForm(id){
       const el=$(`#modalCard [data-f="${f}"]`); if(!el)continue;
       const cur=el.value.trim();
       // 新增記錄時收費方式預設「收客」可被識別結果覆寫；贈送鎖定的 ¥0 亦然
-      const overwritable=(!rec&&/Method$/.test(f)&&cur==='收客')||(el.readOnly&&num(cur)===0);
+      const overwritable=(!rec&&/Method$/.test(f)&&cur==='收客')||(el.readOnly&&num(cur)===0)
+        ||(!rec&&((f==='sim1Price'&&cur==='8')||((f==='sim2Price'||f==='simMultiPrice')&&cur==='0')));
       if(cur&&cur!==String(v)&&!overwritable){
         confirm.push(`欄位已有內容（${cur}），識別值 ${v} 未覆寫（${f}）`);
         dropFilled(QYRecognize.LABELS[f]||f);continue;
