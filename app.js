@@ -257,7 +257,7 @@ async function openRecordForm(id){
   if(!cache.records)cache.records=await api('/api/records');
   if(!cache.agencies)cache.agencies=await api('/api/agencies');
   const rec=id?cache.records.find(r=>r.id===id):null;
-  const d=rec?JSON.parse(JSON.stringify(rec.data)):{guests:[{}],simMethod:'收客',sim1Price:8,sim2Price:0,simMultiPrice:0,insuranceMethod:'收客',contractMethod:'收客'};
+  const d=rec?JSON.parse(JSON.stringify(rec.data)):{guests:[{}],simMethod:'收客',sim1Price:8,sim2Price:0,simMultiPrice:0,insuranceMethod:'收客',insurancePrice:1,contractMethod:'收客',contractCopies:1,contractPrice:5};
   const agencies=(cache.agencies||[]).map(a=>a.name);
   if(d.agency&&!agencies.includes(d.agency))agencies.push(d.agency);
   const row3=inner=>`<div class="grid row3">${inner}</div>`;
@@ -345,7 +345,7 @@ async function openRecordForm(id){
     out.agency=$('#agencySel').value==='__new'?$('#agencyNew').value.trim():$('#agencySel').value;
     return out;
   }
-  let autoReturn='';
+  let autoReturn='',autoInsPeople='',autoInsDays='';
   function refresh(){
     const v0=collect();
     // 香港一天遊：返程日期默認等於出發日期（手動改過就唔覆寫）
@@ -354,6 +354,20 @@ async function openRecordForm(id){
       const retEl=$('#modalCard [data-f="returnDate"]');
       if(dep&&retEl&&(!retEl.value.trim()||retEl.value.trim()===autoReturn)){
         retEl.value=dep;autoReturn=dep;
+      }
+    }
+    // 保險默認：人數=報名客數，天數=返程-出發（最少1日）；手動改過唔覆寫
+    {
+      const ipEl=$('#modalCard [data-f="insurancePeople"]');
+      const guestN=d.guests.filter(g=>g.name||g.phone||g.idInfo).length||d.guests.length;
+      if(ipEl&&(!ipEl.value.trim()||ipEl.value.trim()===autoInsPeople)){
+        ipEl.value=guestN;autoInsPeople=String(guestN);
+      }
+      const idEl=$('#modalCard [data-f="insuranceDays"]');
+      const dep=parseDateInput(v0.departureDate||''),ret=parseDateInput(v0.returnDate||'');
+      if(idEl&&dep&&ret&&(!idEl.value.trim()||idEl.value.trim()===autoInsDays)){
+        const days=Math.max(1,Math.round((Date.parse(ret)-Date.parse(dep))/86400000));
+        idEl.value=days;autoInsDays=String(days);
       }
     }
     const v=collect();
@@ -417,7 +431,8 @@ async function openRecordForm(id){
       const cur=el.value.trim();
       // 新增記錄時收費方式預設「收客」可被識別結果覆寫；贈送鎖定的 ¥0 亦然
       const overwritable=(!rec&&/Method$/.test(f)&&cur==='收客')||(el.readOnly&&num(cur)===0)
-        ||(!rec&&((f==='sim1Price'&&cur==='8')||((f==='sim2Price'||f==='simMultiPrice')&&cur==='0')));
+        ||(!rec&&((f==='sim1Price'&&cur==='8')||((f==='sim2Price'||f==='simMultiPrice')&&cur==='0')
+        ||(f==='insurancePrice'&&cur==='1')||(f==='contractCopies'&&cur==='1')||(f==='contractPrice'&&cur==='5')));
       if(cur&&cur!==String(v)&&!overwritable){
         confirm.push(`欄位已有內容（${cur}），識別值 ${v} 未覆寫（${f}）`);
         dropFilled(QYRecognize.LABELS[f]||f);continue;
