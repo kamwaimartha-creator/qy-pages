@@ -228,7 +228,7 @@ function drawRecords(){
     <td>${esc(r.departureDate||'—')}<div class="muted">${esc(r.data.pickup||'')} → ${esc(r.data.endPlace||'')}</div></td>
     <td>${esc(r.agency||'—')}<div class="muted">${esc(r.data.itinerary||'')}</div></td>
     <td>${esc((r.data.guests||[]).map(g=>g.name).filter(Boolean).join('、')||'—')}<div class="muted">${r.guestCount} 位</div></td>
-    <td class="money">${r.receivable<0?`<span style="color:#d32f2f;font-weight:700">應付 ${money(-r.receivable)}</span>`:`<span style="color:#1565c0;font-weight:700">${money(r.receivable)}</span>`}</td>
+    <td class="money">${r.receivable<0?`<span style="color:#d32f2f;font-weight:700">${money(-r.receivable)}</span>`:`<span style="color:#1565c0;font-weight:700">${money(r.receivable)}</span>`}</td>
     <td class="money">${money(r.received)}${r.agencyCollect>0?`<div class="muted">代收 ${money(r.agencyCollect)}${r.agencyCollectDocs.length?'（'+esc(r.agencyCollectDocs.join('、'))+'）':''}${r.agencyCollectPending?' <span class="badge orange">待選代收方式生成單號</span>':''}</div>`:''}</td>
     <td>${r.outstanding>0.005?`<span class="badge orange">${r.receivable<0?'未付':'未收'} ${money(r.outstanding)}</span>`:'<span class="badge green">已結清</span>'}</td>
     <td style="white-space:nowrap"><button onclick="openRecordForm(${r.id})">查看／編輯</button>
