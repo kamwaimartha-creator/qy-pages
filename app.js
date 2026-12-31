@@ -594,13 +594,31 @@ async function openListManager(kind,title){
 // ---------- accounting ----------
 let acctFilter={q:'',from:'',to:''};
 let acctCollectDay=0; // 當天代收框塊日期：-1 昨天 / 0 今日 / 1 明天
+let acctTourDate=''; // 每團收支指定出團日期，空=今日
 async function renderAccounting(main){
   const qs=new URLSearchParams();if(acctFilter.from)qs.set('from',acctFilter.from);if(acctFilter.to)qs.set('to',acctFilter.to);
-  const [a,records]=await Promise.all([api('/api/accounting?'+qs),api('/api/records')]);
-  cache.accounting=a;cache.records=records;
+  const [a,records,expenses]=await Promise.all([api('/api/accounting?'+qs),api('/api/records'),api('/api/expenses')]);
+  cache.accounting=a;cache.records=records;cache.expenses=expenses;
   const collectDate=hktDate(acctCollectDay);
   const collectOrders=records.filter(r=>r.departureDate===collectDate);
   const collectTotal=collectOrders.reduce((s,r)=>s+(r.agencyCollect||0),0);
+  const tourDate=acctTourDate||hktDate(0);
+  const tRecs=records.filter(r=>r.departureDate===tourDate);
+  const tExps=expenses.filter(e=>(e.tourDate||e.departureDate)===tourDate);
+  const tIncome=tRecs.reduce((s,r)=>s+Math.max(r.receivable,0),0)
+    +tExps.reduce((s,e)=>s+Math.max(-e.totalCny,0),0);
+  const tExpense=tExps.reduce((s,e)=>s+Math.max(e.totalCny,0),0)
+    +tRecs.reduce((s,r)=>s+Math.max(-r.receivable,0),0);
+  const tReceived=tRecs.filter(r=>r.receivable>=0).reduce((s,r)=>s+r.received,0)
+    +tExps.filter(e=>e.totalCny<0).reduce((s,e)=>s+e.received,0);
+  const tPaid=tExps.filter(e=>e.totalCny>=0).reduce((s,e)=>s+e.paid,0)
+    +tRecs.filter(r=>r.receivable<0).reduce((s,r)=>s+r.paid,0);
+  const tGuests=tRecs.reduce((s,r)=>s+(r.guestCount||0),0);
+  const tCollect=tRecs.reduce((s,r)=>s+(r.agencyCollect||0),0);
+  const byAgency={};for(const r of tRecs){const k=r.agency||'（未填組團社）';
+    byAgency[k]=byAgency[k]||{n:0,g:0,amt:0};byAgency[k].n++;byAgency[k].g+=r.guestCount||0;byAgency[k].amt+=r.receivable}
+  const bySupplier={};for(const e of tExps){const k=(e.supplier||'（未填供應商）')+(e.category?' · '+e.category:'');
+    bySupplier[k]=bySupplier[k]||{n:0,amt:0};bySupplier[k].n++;bySupplier[k].amt+=e.totalCny}
   const q=acctFilter.q.trim().toLowerCase();
   const matchCompany=c=>!q||c.company.toLowerCase().includes(q)||c.orders.some(o=>o.orderNo.toLowerCase().includes(q));
   const companies=a.companies.filter(matchCompany);
@@ -624,6 +642,29 @@ async function renderAccounting(main){
       <span class="spacer"></span>
       <button class="primary" id="agencyCollectBtn">登記代收</button>
     </div>
+  </div>
+  <div class="collect-box">
+    <h3>每團收支（按出團日期） <span class="muted">${esc(tourDate)} · ${tRecs.length} 張訂單 · ${tGuests} 位客人 · ${tExps.length} 筆支出</span></h3>
+    <div class="toolbar">
+      <button data-tour-day="-1">昨天</button>
+      <button data-tour-day="0">今日</button>
+      <button data-tour-day="1">明天</button>
+      <input id="tourDateInput" placeholder="指定出團日期，如 20261231" value="${esc(tourDate)}" style="max-width:220px">
+      <button id="tourDateGo">查看</button>
+    </div>
+    <table><tr><th>收入（人民幣）</th><th>支出（人民幣）</th><th>利潤（人民幣）</th><th>已收 / 未收</th><th>已付 / 未付</th><th>代收合計（不計利潤）</th></tr>
+    <tr><td class="money" style="color:#1565c0;font-weight:700">${money(tIncome)}</td>
+    <td class="money" style="color:#d32f2f;font-weight:700">${money(tExpense)}</td>
+    <td class="money" style="color:${tIncome-tExpense>=0?'#1565c0':'#d32f2f'};font-weight:700">${tIncome-tExpense<0?'-':''}${money(Math.abs(tIncome-tExpense))}</td>
+    <td class="money">${money(tReceived)} / ${money(Math.max(tIncome-tReceived,0))}</td>
+    <td class="money">${money(tPaid)} / ${money(Math.max(tExpense-tPaid,0))}</td>
+    <td class="money">${money(tCollect)}</td></tr></table>
+    ${Object.keys(byAgency).length?`<table><tr><th>組團社</th><th>訂單</th><th>客人</th><th>應收／應付（人民幣）</th></tr>
+      ${Object.entries(byAgency).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.n} 張</td><td>${v.g} 位</td>
+      <td class="money" style="color:${v.amt>=0?'#1565c0':'#d32f2f'};font-weight:700">${money(Math.abs(v.amt))}</td></tr>`).join('')}</table>`:''}
+    ${Object.keys(bySupplier).length?`<table><tr><th>供應商 · 類別</th><th>筆數</th><th>支出（人民幣）</th></tr>
+      ${Object.entries(bySupplier).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.n} 筆</td>
+      <td class="money" style="color:${v.amt>=0?'#d32f2f':'#1565c0'};font-weight:700">${money(Math.abs(v.amt))}</td></tr>`).join('')}</table>`:''}
   </div>
   <h3>應收應付／未收未付（未結清訂單）</h3>
   <div class="toolbar"><button id="expandAll">全部展開</button><button id="collapseAll">全部收起</button></div>
@@ -694,6 +735,10 @@ async function renderAccounting(main){
   $('#newManual').onclick=()=>openManual(null);
   $$('[data-collect-day]').forEach(b=>b.onclick=()=>{acctCollectDay=+b.dataset.collectDay;renderAccounting(main)});
   $('#agencyCollectBtn').onclick=()=>openAgencyCollect(hktDate(acctCollectDay));
+  $$('[data-tour-day]').forEach(b=>b.onclick=()=>{acctTourDate=hktDate(+b.dataset.tourDay);renderAccounting(main)});
+  $('#tourDateGo').onclick=()=>{const v=$('#tourDateInput').value.trim();
+    const d=v?parseDateInput(v):hktDate(0);
+    if(!d){alert('出團日期無法識別');return}acctTourDate=d;renderAccounting(main)};
 }
 async function openAgencyCollect(initialDate){
   const records=await api('/api/records');cache.records=records;
