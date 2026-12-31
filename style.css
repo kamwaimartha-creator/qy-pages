@@ -20,7 +20,7 @@ nav{display:flex;gap:6px;flex-wrap:wrap}
 nav button{background:transparent;color:#dbe7f3;border-color:transparent}
 nav button.active{background:#1769c2;color:#fff}
 .userbox{margin-left:auto;display:flex;gap:6px;align-items:center;font-size:13px}
-main{max-width:1180px;margin:0 auto;padding:18px 14px 60px}
+main{max-width:min(1600px,96vw);margin:0 auto;padding:18px 14px 60px}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
 .toolbar .spacer{flex:1}
 .toolbar input[type=search]{max-width:320px}
