@@ -263,12 +263,10 @@ async function openRecordForm(id){
   ${groupHtml(2,'流量卡',`<div class="grid row3">${SEL('流量卡收費方式','simMethod',['收客','贈送'])}</div>
     ${row3(qtyPrice('一日流量卡','sim1'))}${row3(qtyPrice('兩日流量卡','sim2'))}${row3(qtyPrice('多日流量卡','simMulti'))}
     <div class="grid row3">${F('轉換插數量（贈送）','adapterQty','number','min="0"')}</div>`)}
-  ${groupHtml(3,'保險及合同安排',row3(SEL('保險收費方式','insuranceMethod',['收客','贈送'])
-      +F('保險人數','insurancePeople','number','min="0" step="any"')+F('保險天數','insuranceDays','number','min="0" step="any"'))
-    +row3(F('保險單價 ¥','insurancePrice','number','step="any"')+'<label>保險費用<input data-fee="insurance" readonly></label>')
-    +row3(SEL('合同收費方式','contractMethod',['收客','贈送'])
-      +F('合同份數','contractCopies','number','min="0" step="any"')+F('合同單價 ¥','contractPrice','number','step="any"'))
-    +'<div class="grid row3"><label>合同費用<input data-fee="contract" readonly></label></div>')}
+  ${groupHtml(3,'保險及合同安排',row3(SEL('保險收費方式','insuranceMethod',['收客','贈送']))
+    +`<div class="grid row4">${F('保險人數','insurancePeople','number','min="0" step="any"')}${F('保險天數','insuranceDays','number','min="0" step="any"')}${F('保險單價 ¥','insurancePrice','number','step="any"')}<label>保險費用<input data-fee="insurance" readonly></label></div>`
+    +row3(SEL('合同收費方式','contractMethod',['收客','贈送']))
+    +`<div class="grid row4">${F('合同份數','contractCopies','number','min="0" step="any"')}${F('合同單價 ¥','contractPrice','number','step="any"')}<label>合同費用<input data-fee="contract" readonly></label></div>`)}
   ${groupHtml(4,'其他',row3(F('公賬已收款 ¥','publicReceived','number','step="any"')
       +'<label>公賬收款證明（JPG/PNG/PDF）<input type="file" id="proofFile" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf"></label>')
     +row3(F('代收款（領隊早上代收）¥','agencyCollect','number','step="any" min="0"')
