@@ -223,8 +223,10 @@ async function openRecordForm(id){
   const d=rec?JSON.parse(JSON.stringify(rec.data)):{guests:[{}],simMethod:'收客',insuranceMethod:'收客',contractMethod:'收客'};
   const agencies=(cache.agencies||[]).map(a=>a.name);
   if(d.agency&&!agencies.includes(d.agency))agencies.push(d.agency);
-  const park=(title,p)=>`${qtyPrice('車位',p+'Seat')}${qtyPrice('成人門票',p+'Adult')}${qtyPrice('小童門票',p+'Child')}${qtyPrice('老人門票',p+'Senior')}
-    <label>${title}應收費用<input data-park-total="${p}" readonly></label>`;
+  const row3=inner=>`<div class="grid row3">${inner}</div>`;
+  const park=(title,p)=>row3(qtyPrice('車位',p+'Seat'))+row3(qtyPrice('成人門票',p+'Adult'))
+    +row3(qtyPrice('小童門票',p+'Child'))+row3(qtyPrice('老人門票',p+'Senior'))
+    +`<div class="grid row3"><label>${title}應收費用<input data-park-total="${p}" readonly></label></div>`;
   const stay=(side,p)=>`<div class="grid">
     ${F(side+'酒店要求',p+'HotelReq')}${F('酒店鑽級',p+'Diamond')}${F('房數（雙人間）',p+'Double','number','min="0"')}
     ${F('房數（三人間／加床房）',p+'Triple','number','min="0"')}
@@ -258,17 +260,15 @@ async function openRecordForm(id){
     ${F('線路人數','routePeople','number','min="0" step="any"')}${F('線路單價 ¥','routePrice','number','step="any"')}
     <label>線路費用<input data-fee="route" readonly></label></div>
     <label style="margin-top:10px">行程備註<textarea data-f="remarks" rows="2"></textarea></label>`)}
-  ${groupHtml(2,'流量卡',`<div class="grid">
-    ${SEL('流量卡收費方式','simMethod',['收客','贈送'])}
-    ${qtyPrice('一日流量卡','sim1')}${qtyPrice('兩日流量卡','sim2')}${qtyPrice('多日流量卡','simMulti')}
-    ${F('轉換插數量（贈送）','adapterQty','number','min="0"')}</div>`)}
-  ${groupHtml(3,'保險及合同安排',`<div class="grid">
-    ${SEL('保險收費方式','insuranceMethod',['收客','贈送'])}
-    ${F('保險人數','insurancePeople','number','min="0" step="any"')}${F('保險天數','insuranceDays','number','min="0" step="any"')}
-    ${F('保險單價 ¥','insurancePrice','number','step="any"')}<label>保險費用<input data-fee="insurance" readonly></label>
-    ${SEL('合同收費方式','contractMethod',['收客','贈送'])}
-    ${F('合同份數','contractCopies','number','min="0" step="any"')}${F('合同單價 ¥','contractPrice','number','step="any"')}
-    <label>合同費用<input data-fee="contract" readonly></label></div>`)}
+  ${groupHtml(2,'流量卡',`<div class="grid row3">${SEL('流量卡收費方式','simMethod',['收客','贈送'])}</div>
+    ${row3(qtyPrice('一日流量卡','sim1'))}${row3(qtyPrice('兩日流量卡','sim2'))}${row3(qtyPrice('多日流量卡','simMulti'))}
+    <div class="grid row3">${F('轉換插數量（贈送）','adapterQty','number','min="0"')}</div>`)}
+  ${groupHtml(3,'保險及合同安排',row3(SEL('保險收費方式','insuranceMethod',['收客','贈送'])
+      +F('保險人數','insurancePeople','number','min="0" step="any"')+F('保險天數','insuranceDays','number','min="0" step="any"'))
+    +row3(F('保險單價 ¥','insurancePrice','number','step="any"')+'<label>保險費用<input data-fee="insurance" readonly></label>')
+    +row3(SEL('合同收費方式','contractMethod',['收客','贈送'])
+      +F('合同份數','contractCopies','number','min="0" step="any"')+F('合同單價 ¥','contractPrice','number','step="any"'))
+    +'<div class="grid row3"><label>合同費用<input data-fee="contract" readonly></label></div>')}
   ${groupHtml(4,'其他',`<div class="grid">
     ${F('公賬已收款 ¥','publicReceived','number','step="any"')}
     <label>公賬收款證明（JPG/PNG/PDF）<input type="file" id="proofFile" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf"></label>
@@ -278,12 +278,11 @@ async function openRecordForm(id){
     ${F('離團費用 ¥','leavingFee','number','step="any"')}</div>
     <p class="muted" id="agencyCollectHint"></p>
     <p class="muted">儲存後公賬已收款會同步會計已收記錄並生成 RA 單號；代收款選好代收方式儲存後亦會同步會計已收並生成 RA–RE 代收單號（不計入應收、不扣減未收）。${d.proofFile?'現有證明：'+proofLink(d.proofFile,d.proofName):''}</p>`)}
-  ${groupHtml(5,'自費項目',`<div class="grid">
-    ${qtyPrice('提前購買飛車','fly')}${qtyPrice('提前購買夜遊','night')}${qtyPrice('提前購買蠟像館','wax')}</div>`)}
+  ${groupHtml(5,'自費項目',row3(qtyPrice('提前購買飛車','fly'))+row3(qtyPrice('提前購買夜遊','night'))+row3(qtyPrice('提前購買蠟像館','wax')))}
   ${groupHtml(6,'香港住宿安排',stay('香港','hk'))}
   ${groupHtml(7,'珠海住宿安排',stay('珠海','zh'))}
-  ${groupHtml(8,'迪士尼',`<div class="grid">${park('迪士尼','disney')}</div>`)}
-  ${groupHtml(9,'海洋公園',`<div class="grid">${park('海洋公園','ocean')}</div>`)}
+  ${groupHtml(8,'迪士尼',park('迪士尼','disney'))}
+  ${groupHtml(9,'海洋公園',park('海洋公園','ocean'))}
   <div class="footer-bar"><span class="total-big" id="receivableTotal"></span><span class="spacer" style="flex:1"></span>
     <button onclick="closeModal()">取消</button><button class="primary" id="saveRecord">儲存</button></div>`);
   // fill values
