@@ -269,16 +269,15 @@ async function openRecordForm(id){
     +row3(SEL('合同收費方式','contractMethod',['收客','贈送'])
       +F('合同份數','contractCopies','number','min="0" step="any"')+F('合同單價 ¥','contractPrice','number','step="any"'))
     +'<div class="grid row3"><label>合同費用<input data-fee="contract" readonly></label></div>')}
-  ${groupHtml(4,'其他',`<div class="grid">
-    ${F('公賬已收款 ¥','publicReceived','number','step="any"')}
-    <label>公賬收款證明（JPG/PNG/PDF）<input type="file" id="proofFile" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf"></label>
-    ${F('代收款（領隊早上代收）¥','agencyCollect','number','step="any" min="0"')}
-    <label>代收方式<select data-f="agencyCollectMethod"><option value="">（待選）</option>
-      ${Object.entries(METHODS).map(([k,v])=>`<option value="${k}">${k}. ${v}</option>`).join('')}</select></label>
-    ${F('離團費用 ¥','leavingFee','number','step="any"')}</div>
+  ${groupHtml(4,'其他',row3(F('公賬已收款 ¥','publicReceived','number','step="any"')
+      +'<label>公賬收款證明（JPG/PNG/PDF）<input type="file" id="proofFile" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf"></label>')
+    +row3(F('代收款（領隊早上代收）¥','agencyCollect','number','step="any" min="0"')
+      +`<label>代收方式<select data-f="agencyCollectMethod"><option value="">（待選）</option>
+      ${Object.entries(METHODS).map(([k,v])=>`<option value="${k}">${k}. ${v}</option>`).join('')}</select></label>`)
+    +row3(F('離團費用 ¥','leavingFee','number','step="any"'))+`
     <p class="muted" id="agencyCollectHint"></p>
     <p class="muted">儲存後公賬已收款會同步會計已收記錄並生成 RA 單號；代收款選好代收方式儲存後亦會同步會計已收並生成 RA–RE 代收單號（不計入應收、不扣減未收）。${d.proofFile?'現有證明：'+proofLink(d.proofFile,d.proofName):''}</p>`)}
-  ${groupHtml(5,'自費項目',row3(qtyPrice('提前購買飛車','fly'))+row3(qtyPrice('提前購買夜遊','night'))+row3(qtyPrice('提前購買蠟像館','wax')))}
+  ${groupHtml(5,'提前自費項目',row3(qtyPrice('提前購買飛車','fly'))+row3(qtyPrice('提前購買夜遊','night'))+row3(qtyPrice('提前購買蠟像館','wax')))}
   ${groupHtml(6,'香港住宿安排',stay('香港','hk'))}
   ${groupHtml(7,'珠海住宿安排',stay('珠海','zh'))}
   ${groupHtml(8,'迪士尼',park('迪士尼','disney'))}
